@@ -7,7 +7,7 @@
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>
     <Version>1.6.1.5</Version>
-    <StartupObject>GenShin_Launcher_Plus.App</StartupObject>
+    <StartupObject>GenShin_Launcher_Plus.Program</StartupObject>
     <ApplicationIcon>ICON.ico</ApplicationIcon>
     <IsPublishable>True</IsPublishable>
     <Platforms>AnyCPU;x64</Platforms>
@@ -49,6 +49,18 @@
     <PackageReference Include="LibVLCSharp.WPF" Version="3.8.5" />
     <PackageReference Include="VideoLAN.LibVLC.Windows" Version="3.0.20" />
     <PackageReference Include="ZstdSharp.Port" Version="0.8.8" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Native binaries only: the package's managed facade targets .NET 9.
+         The audited stream adapter in ThirdParty keeps this launcher on .NET 8. -->
+    <PackageDownload Include="Starward.NativeLib" Version="[0.3.1]" />
+    <None Update="ThirdParty/SnapHPatch/LICENSE" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="$(NuGetPackageRoot)starward.nativelib/0.3.1/runtimes/**/Snap.HPatch.dll"
+          Link="runtimes/%(RecursiveDir)%(Filename)%(Extension)" Visible="false">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </None>
   </ItemGroup>
 
   <ItemGroup>

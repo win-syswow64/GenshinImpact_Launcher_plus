@@ -41,8 +41,6 @@ namespace GenShin_Launcher_Plus
                 {
                     Logger.Error($"Launcher placed inside game directory of [{profile.DisplayName}] - aborting", "App");
                     DialogHelper.ShowInfo("Error: This program cannot be running in this path!");
-                    if (Directory.Exists("UserData")) Directory.Delete("UserData", true);
-                    if (Directory.Exists("Config")) Directory.Delete("Config", true);
                     Environment.Exit(0);
                     return;
                 }

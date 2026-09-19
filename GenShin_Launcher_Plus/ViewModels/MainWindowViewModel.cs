@@ -56,6 +56,7 @@ namespace GenShin_Launcher_Plus.ViewModels
                     OnPropertyChanged(nameof(CurrentPage));
                     OnPropertyChanged(nameof(OverlayVisible));
                     OnPropertyChanged(nameof(CanRunGame));
+                    OnPropertyChanged(nameof(CurrentSection));
                 }
             };
             loadProgramCore.LoadLanguageCore();
@@ -117,6 +118,9 @@ namespace GenShin_Launcher_Plus.ViewModels
             NavigateHomeCommand = new RelayCommand(NavigateHome);
             NavigateSettingsCommand = new RelayCommand(_navigationService.NavigateGameSettings);
             NavigateUsersCommand = new RelayCommand(_navigationService.NavigateUsers);
+            NavigateLibraryCommand = new RelayCommand(_navigationService.NavigateLibrary);
+            NavigateFeaturesCommand = new RelayCommand<string>(area => _navigationService.NavigateFeatures(area ?? "all"));
+            OpenFeatureCommand = new RelayCommand<string>(destination => _navigationService.OpenFeature(destination ?? "home"));
             NavigateProgramSettingsCommand = new RelayCommand(_navigationService.NavigateProgramSettings);
             OpenGameSettingsCommand = new RelayCommand(_navigationService.NavigateGameSettings);
             RunGameCommand = new AsyncRelayCommand(RunGameOrInstallAsync);
@@ -516,7 +520,7 @@ namespace GenShin_Launcher_Plus.ViewModels
         private string _title = string.Empty;
         public string Title { get => _title; set => SetProperty(ref _title, value); }
         public string ProgramVersionText => $"v{Application.ResourceAssembly.GetName().Version}";
-        private bool _isSidebarExpanded;
+        private bool _isSidebarExpanded = true;
         public bool IsSidebarExpanded
         {
             get => _isSidebarExpanded;
@@ -529,11 +533,12 @@ namespace GenShin_Launcher_Plus.ViewModels
                 }
             }
         }
-        public double SidebarWidth => IsSidebarExpanded ? 220 : 70;
-        public double SidebarButtonWidth => IsSidebarExpanded ? 204 : 54;
+        public double SidebarWidth => IsSidebarExpanded ? 200 : 70;
+        public double SidebarButtonWidth => IsSidebarExpanded ? 184 : 54;
         private ImageBrush _background = new();
         public ImageBrush Background { get => _background; set => SetProperty(ref _background, value); }
         public object? CurrentPage => _navigationService.CurrentPage;
+        public string CurrentSection => _navigationService.CurrentSection;
         private string _switchUser = string.Empty;
         public string SwitchUser { get => _switchUser; set => SetProperty(ref _switchUser, value); }
         private string _switchPort = string.Empty;
@@ -550,6 +555,9 @@ namespace GenShin_Launcher_Plus.ViewModels
         public ICommand NavigateHomeCommand { get; }
         public ICommand NavigateSettingsCommand { get; }
         public ICommand NavigateUsersCommand { get; }
+        public ICommand NavigateLibraryCommand { get; }
+        public ICommand NavigateFeaturesCommand { get; }
+        public ICommand OpenFeatureCommand { get; }
         public ICommand NavigateProgramSettingsCommand { get; }
         public ICommand OpenGameSettingsCommand { get; }
         public ICommand RunGameCommand { get; }
@@ -827,6 +835,10 @@ namespace GenShin_Launcher_Plus.ViewModels
             _session.AccountOverlay!.SwitchPort = SwitchPort;
             if (CurrentPage is SettingPage settingPage)
                 settingPage.RefreshForActiveGame();
+            if (CurrentPage is LibraryPage library)
+                _navigationService.OpenFeature(library.SelectedTab switch { 1 => "time", 2 => "cloud", _ => "gacha" });
+            if (CurrentPage is FeatureHubPage featureHub)
+                _navigationService.NavigateFeatures(featureHub.Area);
             if (reloadBackground)
                 _ = ReloadBackgroundAsync();
             _ = RefreshGameNewsAsync();

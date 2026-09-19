@@ -70,7 +70,7 @@ namespace GenShin_Launcher_Plus.Service
             Logger.Info($"Starting game: {gameMain} ({biz}) with args: {arg}", "Launch");
             Application.Current.MainWindow.WindowState = WindowState.Minimized;
 
-            var process = new Process
+            using var process = new Process
             {
                 StartInfo = new ProcessStartInfo
                 {
@@ -84,7 +84,13 @@ namespace GenShin_Launcher_Plus.Service
 
             bool started = process.Start();
 
-            if (_session.Data.IsRunThenClose)
+            if (started)
+            {
+                try { Library.PlayTimeService.StartTracker(biz, process); }
+                catch (Exception ex) { Logger.Warn($"Unable to start playtime tracker: {ex.GetType().Name}", "Launch"); }
+            }
+
+            if (started && _session.Data.IsRunThenClose)
             {
                 Logger.Info("Game started, exiting launcher (run-then-close)", "Launch");
                 Environment.Exit(0);

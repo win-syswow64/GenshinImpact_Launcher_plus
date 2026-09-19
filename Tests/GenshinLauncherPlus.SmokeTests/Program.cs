@@ -2,19 +2,77 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
+using System.Security.Cryptography;
+using System.Threading;
+using Google.Protobuf;
+using GenShin_Launcher_Plus.Models.Sophon;
+using ZstdSharp;
 using GenShin_Launcher_Plus.Helper;
 using GenShin_Launcher_Plus.Models;
 using GenShin_Launcher_Plus.Models.HoYoPlay;
 using GenShin_Launcher_Plus.Service;
 
 var failures = new List<string>();
+var checks = 0;
+if (args.Length == 2 && args[0] == "--ui-preview")
+    return UiPreview.Run(args[1]);
+
+void RejectsInvalidManifest(string name, byte[] bytes, SophonDownloadUrl url, SophonManifestFileInfo info)
+{
+    try
+    {
+        HoYoPlayApiService.DecodeManifest(bytes, url, info);
+        failures.Add(name);
+    }
+    catch (InvalidDataException) { }
+}
 
 void Check(string name, bool condition)
 {
+    checks++;
     if (!condition) failures.Add(name);
 }
 
 var genshinGlobal = new GameBiz("genshin_global");
+var signedUrl = new SophonDownloadUrl { UrlPrefix = "https://example.com/chunks/", UrlSuffix = "token=a%2Bb&expires=123" };
+Check("Sophon preserves signed URL suffix", signedUrl.BuildUrl("file") == "https://example.com/chunks/file?token=a%2Bb&expires=123");
+signedUrl.UrlSuffix = "";
+Check("Sophon escapes file identifiers", signedUrl.BuildUrl("file #1") == "https://example.com/chunks/file%20%231");
+
+var manifestBytes = new SophonChunkManifest
+{
+    Chuncks = { new SophonChunkFile { File = "game.exe", Size = 3 } },
+}.ToByteArray();
+using var compressor = new Compressor();
+var compressed = compressor.Wrap(manifestBytes).ToArray();
+var manifestUrl = new SophonDownloadUrl { Compression = 1 };
+var manifestInfo = new SophonManifestFileInfo
+{
+    CompressedSize = compressed.Length, UncompressedSize = manifestBytes.Length,
+    Checksum = Convert.ToHexString(MD5.HashData(manifestBytes)),
+};
+Check("Sophon validates and parses compressed manifest",
+    HoYoPlayApiService.DecodeManifest(compressed, manifestUrl, manifestInfo).Chuncks[0].File == "game.exe");
+manifestInfo.Checksum = new string('0', 32);
+RejectsInvalidManifest("Reject checksum mismatch", compressed, manifestUrl, manifestInfo);
+manifestInfo.Checksum = Convert.ToHexString(MD5.HashData(manifestBytes));
+manifestInfo.UncompressedSize--;
+RejectsInvalidManifest("Reject oversized decompression", compressed, manifestUrl, manifestInfo);
+manifestInfo.UncompressedSize++;
+manifestInfo.CompressedSize++;
+RejectsInvalidManifest("Reject truncated download", compressed, manifestUrl, manifestInfo);
+manifestInfo.CompressedSize = manifestBytes.Length;
+manifestUrl.Compression = 0;
+Check("Sophon supports uncompressed manifest",
+    HoYoPlayApiService.DecodeManifest(manifestBytes, manifestUrl, manifestInfo).Chuncks.Count == 1);
+
+var pathRoot = Path.Combine(Path.GetTempPath(), "glp-path-check");
+Check("Manifest rejects parent traversal", HoYoPlayApiService.ResolveSafeChildPath(pathRoot, "../outside") == null);
+Check("Manifest rejects alternate data streams", HoYoPlayApiService.ResolveSafeChildPath(pathRoot, "game.exe:payload") == null);
+Check("Manifest accepts nested resource", HoYoPlayApiService.ResolveSafeChildPath(pathRoot, "data/resource") == Path.Combine(pathRoot, "data", "resource"));
+var configFixture = JsonSerializer.Deserialize<HoYoApiResponse<GameConfigResponse>>(
+    """{"retcode":0,"data":{"launch_configs":[{"game":{"id":"test"},"game_screenshot_dir":"data/screenshots","audio_pkg_scan_dir":"audio.txt"}]}}""");
+Check("Game config parses screenshot directory", configFixture?.Data?.LaunchConfigs?[0].ScreenshotDirectory == "data/screenshots");
 Check("GameBiz parses game", genshinGlobal.Game == "genshin");
 Check("GameBiz parses server", genshinGlobal.Server == "global");
 Check("GameBiz identifies global", genshinGlobal.IsGlobalServer());
@@ -65,6 +123,38 @@ try
     var unknownPath = Path.Combine(searchFixtureRoot, "Star Rail copy");
     Directory.CreateDirectory(unknownPath);
     File.WriteAllBytes(Path.Combine(unknownPath, profile.CnExeName), new byte[] { 0 });
+    var slicePath = Path.Combine(searchFixtureRoot, "resume.tmp");
+    File.WriteAllBytes(slicePath, new byte[] { 0, 1, 2, 3, 4 });
+    var sliceHash = Convert.ToHexString(MD5.HashData(new byte[] { 1, 2, 3 }));
+    Check("Resume accepts verified slice", await GameInstallService.VerifyFileSliceMD5Async(slicePath, 1, 3, sliceHash, CancellationToken.None));
+    File.WriteAllBytes(slicePath, new byte[] { 0, 1, 9, 3, 4 });
+    Check("Resume rejects same-length corruption", !await GameInstallService.VerifyFileSliceMD5Async(slicePath, 1, 3, sliceHash, CancellationToken.None));
+    Check("Resume rejects missing checksum", !await GameInstallService.VerifyFileSliceMD5Async(slicePath, 1, 3, "", CancellationToken.None));
+    Check("Resume rejects truncated slice", !await GameInstallService.VerifyFileSliceMD5Async(slicePath, 3, 3, sliceHash, CancellationToken.None));
+    Check("Resume rejects overflowing range", !await GameInstallService.VerifyFileSliceMD5Async(slicePath, long.MaxValue, 3, sliceHash, CancellationToken.None));
+    var completeBytes = new byte[] { 1, 2, 3, 4, 5 };
+    var completeHash = Convert.ToHexString(MD5.HashData(completeBytes));
+    var completeChunk = compressor.Wrap(completeBytes).ToArray();
+    using var retryHandler = new RetryHandler(compressor.Wrap(new byte[] { 1, 2 }).ToArray(), completeChunk);
+    using var fakeClient = new System.Net.Http.HttpClient(retryHandler);
+    var targetFile = new ChunkDownloadFile
+    {
+        FullPath = Path.Combine(searchFixtureRoot, "download.bin"), RelativePath = "download.bin",
+        InstallPath = searchFixtureRoot, Size = completeBytes.Length, MD5 = completeHash,
+        Chunks = { new ChunkInfo
+        {
+            Id = "fixture", Url = "https://example.com/fixture", Offset = 0,
+            UncompressedSize = completeBytes.Length, CompressedSize = completeChunk.Length,
+            UncompressedMD5 = completeHash,
+        } },
+    };
+    File.WriteAllBytes(targetFile.FullPath + "_tmp", new byte[] { 9, 9, 9, 9, 9 });
+    // This isolated download path does not access session/configuration state.
+    var installService = new GameInstallService(null!);
+    await installService.DownloadChunksToFileAsync(fakeClient, targetFile, CancellationToken.None);
+    Check("Download retries incomplete chunk", retryHandler.Requests == 2);
+    Check("Retry overwrites partial bytes at original offset",
+        Convert.ToHexString(MD5.HashData(File.ReadAllBytes(targetFile.FullPath))) == completeHash);
     Check("Same-name exe without server evidence is not auto-registered",
         !GameStateService.IsGameInstalled(unknownPath, profile, new GameBiz("starrail_global")));
     Check("Explicit same-name hard-link path remains usable",
@@ -109,9 +199,14 @@ Check("Verification result reports healthy resources", healthyVerification.IsHea
 var brokenVerification = new GameResourceVerificationResult { TotalFiles = 3, ValidFiles = 1, MissingFiles = 1, InvalidFiles = 1 };
 Check("Verification result reports missing or invalid resources", !brokenVerification.IsHealthy);
 
+await ReuseTests.RunAsync(Check);
+InstallProtocolTests.Run(Check);
+await LibraryTests.RunAsync(Check);
+FeatureCatalogTests.Run(Check);
+
 if (failures.Count == 0)
 {
-    Console.WriteLine("Smoke tests passed.");
+    Console.WriteLine($"Smoke tests passed ({checks} checks).");
     return 0;
 }
 

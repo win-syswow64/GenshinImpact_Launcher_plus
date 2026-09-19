@@ -4,30 +4,31 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              mc:Ignorable="d">
-    <!-- The dashboard mirrors Starward's launcher surface: the background remains the hero,
-         while actions and information stay inside a readable left-side safe area. -->
-    <Grid Margin="36,28,30,30">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+    <Grid Margin="28,24" MaxWidth="1100">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="20"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
-            <RowDefinition Height="*"/>
+            <RowDefinition Height="24"/>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <StackPanel Grid.Row="0" HorizontalAlignment="Left" VerticalAlignment="Top">
-            <TextBlock Text="HOYOPLAY LIBRARY" Foreground="{DynamicResource AccentBrush}" FontSize="11" FontWeight="SemiBold"/>
+        <StackPanel Grid.Row="0" Grid.ColumnSpan="3" HorizontalAlignment="Left" VerticalAlignment="Top">
+            <TextBlock Text="游戏概览 / GAME OVERVIEW" Foreground="{DynamicResource AccentBrush}" FontSize="11" FontWeight="SemiBold"/>
             <TextBlock Text="{Binding DataContext.CurrentGameDisplayName, RelativeSource={RelativeSource AncestorType=Window}}"
                        Foreground="White" FontSize="30" FontWeight="SemiBold" Margin="0,5,0,0"/>
-            <StackPanel Orientation="Horizontal" Margin="0,9,0,0">
+            <WrapPanel Margin="0,9,0,0">
                 <Border Background="#B526303E" BorderBrush="#35FFFFFF" BorderThickness="1" CornerRadius="12" Padding="11,4">
                     <TextBlock Text="{Binding DataContext.CurrentServerDisplay, RelativeSource={RelativeSource AncestorType=Window}}" Foreground="#ECFFFFFF" FontSize="11"/>
                 </Border>
                 <Border Background="#B526303E" BorderBrush="#35FFFFFF" BorderThickness="1" CornerRadius="12" Padding="11,4" Margin="8,0,0,0">
                     <TextBlock Text="{Binding DataContext.VersionStatusText, RelativeSource={RelativeSource AncestorType=Window}}" Foreground="#CFFFFFFF" FontSize="11"/>
                 </Border>
-            </StackPanel>
+            </WrapPanel>
         </StackPanel>
 
-        <Border Grid.RowSpan="3" Width="380" Height="310" HorizontalAlignment="Left" VerticalAlignment="Bottom"
+        <Border Grid.Row="2" Grid.Column="2" MinHeight="330" VerticalAlignment="Top"
                 Background="#B0101824" BorderBrush="#45FFFFFF" BorderThickness="1" CornerRadius="16" ClipToBounds="True">
             <Grid>
                 <Grid.RowDefinitions><RowDefinition Height="150"/><RowDefinition Height="*"/></Grid.RowDefinitions>
@@ -68,7 +69,6 @@
                         <Button Grid.Column="2" Padding="11,4" Command="{Binding DataContext.SelectGameNewsCategoryCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="资讯" Content="资讯">
                             <Button.Style><Style TargetType="Button" BasedOn="{StaticResource SecondaryButton}"><Style.Triggers><DataTrigger Binding="{Binding DataContext.IsInformationNewsSelected, RelativeSource={RelativeSource AncestorType=Window}}" Value="True"><Setter Property="Background" Value="{DynamicResource AccentBrush}"/><Setter Property="Foreground" Value="#FF101721"/></DataTrigger></Style.Triggers></Style></Button.Style>
                         </Button>
-                        <TextBlock Grid.Column="3" Text="HoYoPlay 官方" Foreground="#8FFFFFFF" FontSize="10" VerticalAlignment="Center" HorizontalAlignment="Right"/>
                         </Grid>
                         <ItemsControl Grid.Row="1" ItemsSource="{Binding DataContext.DisplayedGameNews, RelativeSource={RelativeSource AncestorType=Window}}">
                         <ItemsControl.ItemTemplate>
@@ -97,41 +97,45 @@
             </Grid>
         </Border>
 
-        <Grid Grid.Row="2" HorizontalAlignment="Right" VerticalAlignment="Bottom">
+        <Border Grid.Row="2" Grid.Column="0" VerticalAlignment="Top" Background="#D51A2636" BorderBrush="#40536B" BorderThickness="1" CornerRadius="16" Padding="16">
+        <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
-            <StackPanel Grid.Row="0" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,0,0,12">
-                <Border Height="48" Width="190" Background="#C83A4656" BorderBrush="#2CFFFFFF" BorderThickness="1" CornerRadius="24" Padding="17,0">
+            <WrapPanel Grid.Row="0" Margin="0,0,0,16">
+                <Border Height="38" MinWidth="160" MaxWidth="240" Margin="0,0,8,0" Background="#C83A4656" BorderBrush="#2CFFFFFF" BorderThickness="1" CornerRadius="8" Padding="12,0">
                     <Grid>
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                         <TextBlock Text="&#xE77B;" FontFamily="{StaticResource IconFont}" Foreground="#DFFFFFFF" FontSize="15" VerticalAlignment="Center" Margin="0,0,10,0"/>
                         <TextBlock Grid.Column="1" Text="{Binding DataContext.ActiveAccountDisplay, RelativeSource={RelativeSource AncestorType=Window}}" Foreground="White" FontSize="13" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                     </Grid>
                 </Border>
-                <Button Style="{StaticResource SecondaryButton}" Width="48" Height="48" Padding="0" Margin="8,0,0,0"
+                <Button Style="{StaticResource SecondaryButton}" MinWidth="76" Height="38" Padding="12,0" Margin="0,8,8,0"
                         Command="{Binding DataContext.NavigateUsersCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                        ToolTip="账号管理" Content="&#xE77B;" FontFamily="{StaticResource IconFont}" FontSize="17"/>
-                <Button Style="{StaticResource SecondaryButton}" Width="48" Height="48" Padding="0" Margin="8,0,0,0"
+                        ToolTip="账号管理" Content="切换账号" FontSize="13"/>
+                <Button Style="{StaticResource SecondaryButton}" MinWidth="76" Height="38" Padding="12,0" Margin="0,8,8,0"
                         Command="{Binding DataContext.VerifyGameCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                         IsEnabled="{Binding DataContext.CanVerifyGame, RelativeSource={RelativeSource AncestorType=Window}}"
-                        ToolTip="校验游戏资源" Content="&#xE9D9;" FontFamily="{StaticResource IconFont}" FontSize="17"/>
-                <Button Style="{StaticResource SecondaryButton}" Width="48" Height="48" Padding="0" Margin="8,0,0,0"
+                        ToolTip="校验游戏资源" Content="校验资源" FontSize="13"/>
+                <Button Style="{StaticResource SecondaryButton}" MinWidth="76" Height="38" Padding="12,0" Margin="0,8,8,0"
                         Command="{Binding DataContext.RepairGameCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                         IsEnabled="{Binding DataContext.CanRepairGame, RelativeSource={RelativeSource AncestorType=Window}}"
-                        ToolTip="修复游戏资源" Content="&#xE90F;" FontFamily="{StaticResource IconFont}" FontSize="17"/>
-            </StackPanel>
-            <StackPanel Grid.Row="1" HorizontalAlignment="Right">
+                        ToolTip="修复游戏资源" Content="修复资源" FontSize="13"/>
+            </WrapPanel>
+            <StackPanel Grid.Row="1">
                 <Border Background="#C226303E" BorderBrush="#35FFFFFF" BorderThickness="1" CornerRadius="16" Padding="14,10" Margin="0,0,0,8"
                         Visibility="{Binding DataContext.ShowProgressPanel, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVis}}">
-                    <StackPanel Width="410">
+                    <StackPanel>
                         <Grid>
                             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                             <TextBlock Text="{Binding DataContext.InstallStatusTitle, RelativeSource={RelativeSource AncestorType=Window}}" Foreground="White" FontSize="13" FontWeight="SemiBold"/>
                             <TextBlock Grid.Column="1" Text="{Binding DataContext.InstallService.ProgressText, RelativeSource={RelativeSource AncestorType=Window}}" Foreground="{DynamicResource AccentBrush}" HorizontalAlignment="Right" FontWeight="SemiBold"/>
                         </Grid>
-                        <ProgressBar Style="{StaticResource AccentProgressBar}" Value="{Binding DataContext.InstallService.ProgressPercent, RelativeSource={RelativeSource AncestorType=Window}}" Maximum="100" Height="4" Margin="0,8,0,0"/>
+                        <TextBlock Text="{Binding DataContext.InstallService.ReuseSummary, RelativeSource={RelativeSource AncestorType=Window}}"
+                                   Visibility="{Binding DataContext.InstallService.HasReusedResources, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVis}}"
+                                   Foreground="{DynamicResource AccentBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                        <ProgressBar Style="{StaticResource AccentProgressBar}" Value="{Binding DataContext.InstallService.ProgressPercent, RelativeSource={RelativeSource AncestorType=Window}, Mode=OneWay}" Maximum="100" Height="4" Margin="0,8,0,0"/>
                         <Grid Margin="0,8,0,0">
                             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                             <TextBlock Text="{Binding DataContext.InstallDetailText, RelativeSource={RelativeSource AncestorType=Window}}" Foreground="#CFFFFFFF" FontSize="11" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,0,10,0"/>
@@ -142,19 +146,42 @@
                         </Grid>
                     </StackPanel>
                 </Border>
-                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                    <Button Style="{StaticResource SecondaryButton}" Width="118" Height="56" Padding="14,0" Margin="0,0,9,0"
-                            Command="{Binding DataContext.PreDownloadCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                            Visibility="{Binding DataContext.ShowPreDownloadButton, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVis}}"
-                            Content="预下载" FontSize="15" FontWeight="SemiBold" ToolTip="提前下载下一版本资源"/>
-                    <Button Style="{StaticResource PrimaryButton}" Width="188" Height="56" Margin="0"
+                <StackPanel>
+                    <Button Style="{StaticResource PrimaryButton}" Height="56" HorizontalAlignment="Stretch" Margin="0,4,0,10"
                             Command="{Binding DataContext.RunGameCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                             IsEnabled="{Binding DataContext.ActionButtonEnabled, RelativeSource={RelativeSource AncestorType=Window}}"
                             Content="{Binding DataContext.ActionButtonText, RelativeSource={RelativeSource AncestorType=Window}}" FontSize="18" FontWeight="SemiBold"/>
-                    <Button Style="{StaticResource SecondaryButton}" Width="56" Height="56" Padding="0" Margin="9,0,0,0"
-                            Command="{Binding DataContext.OpenGameSettingsCommand, RelativeSource={RelativeSource AncestorType=Window}}" ToolTip="{Binding languages.GameSettingsBtn}" Content="&#xE713;" FontFamily="{StaticResource IconFont}" FontSize="19"/>
+                    <WrapPanel>
+                    <Button Style="{StaticResource SecondaryButton}" Height="36" Padding="14,0" Margin="0,0,8,8"
+                            Command="{Binding DataContext.PreDownloadCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                            Visibility="{Binding DataContext.ShowPreDownloadButton, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVis}}"
+                            Content="预下载" FontSize="13" ToolTip="提前下载下一版本资源"/>
+                    <Button Style="{StaticResource SecondaryButton}" MinWidth="90" Height="36" Padding="12,0" Margin="0,0,0,8"
+                            Command="{Binding DataContext.OpenGameSettingsCommand, RelativeSource={RelativeSource AncestorType=Window}}" ToolTip="{Binding languages.GameSettingsBtn}" Content="游戏设置" FontSize="13"/>
+                    </WrapPanel>
                 </StackPanel>
             </StackPanel>
         </Grid>
+        </Border>
+        <StackPanel Grid.Row="3" Grid.ColumnSpan="3" Margin="0,24,0,0">
+            <TextBlock Text="常用功能" Foreground="White" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,12"/>
+            <WrapPanel>
+                <Button Content="抽卡档案  →" Command="{Binding DataContext.OpenFeatureCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="gacha" Padding="18,12" Margin="0,0,10,10"/>
+                <Button Content="游戏时长  →" Command="{Binding DataContext.OpenFeatureCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="time" Padding="18,12" Margin="0,0,10,10"/>
+                <Button Content="游戏截图  →" Command="{Binding DataContext.OpenImagesDirectoryCommand, RelativeSource={RelativeSource AncestorType=Window}}" Padding="18,12" Margin="0,0,10,10"/>
+                <Button Content="全部功能  →" Command="{Binding DataContext.NavigateFeaturesCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="all" Padding="18,12" Margin="0,0,10,10"/>
+            </WrapPanel>
+            <Border Background="#B01A2636" BorderBrush="#34546C" BorderThickness="1" CornerRadius="12" Padding="16" Margin="0,4,0,0">
+                <Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                    <StackPanel Margin="0,0,16,0">
+                        <TextBlock Text="接下来的游戏空间" Foreground="White" FontWeight="SemiBold"/>
+                        <TextBlock Text="实时便笺、挑战战绩、资源月报等功能已预留位置，尚待移植。" Foreground="#B6C5DA" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                    </StackPanel>
+                    <Button Grid.Column="1" Content="查看预留功能" Command="{Binding DataContext.NavigateFeaturesCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="records" Padding="12,8" VerticalAlignment="Center"/>
+                </Grid>
+            </Border>
+        </StackPanel>
     </Grid>
+    </ScrollViewer>
 </UserControl>

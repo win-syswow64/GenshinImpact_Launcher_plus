@@ -27,6 +27,8 @@ namespace GenShin_Launcher_Plus.Core
             RegisterSingleton<IUpdateService>(new UpdateService());
             RegisterSingleton<ISettingService>(new SettingService());
             RegisterSingleton(new GameServerSwitchService(session));
+            RegisterSingleton(new Service.Library.GachaArchiveService());
+            RegisterSingleton(new Service.Library.PlayTimeService());
         }
 
         public static AppServices CreateDefault(ILauncherSession session) => new(session);

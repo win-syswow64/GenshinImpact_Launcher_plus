@@ -43,72 +43,93 @@
 
             <Grid>
                 <Grid.ColumnDefinitions>
-                    <!-- Keep the page width stable; the expanded navigation is an overlay pane. -->
-                    <ColumnDefinition Width="70"/>
+                    <!-- Expanded navigation reserves space instead of covering the page. -->
+                    <ColumnDefinition Width="{Binding SidebarWidth}"/>
                     <ColumnDefinition Width="*"/>
                 </Grid.ColumnDefinitions>
 
-                <!-- Compact navigation, based on Starward's left-compact navigation mode. -->
-                <Border x:Name="Sidebar" Grid.Column="0" Width="{Binding SidebarWidth}" HorizontalAlignment="Left"
-                        Panel.ZIndex="20" Background="#EE0D141E" BorderBrush="#2DFFFFFF" BorderThickness="0,0,1,0">
+                <!-- Navigation occupies its own column and scrolls at the minimum window height. -->
+                <Border x:Name="Sidebar" Grid.Column="0" Width="{Binding SidebarWidth}" Background="#F20E1724" BorderBrush="#243E516D" BorderThickness="0,0,1,0">
                     <Border.Resources>
-                        <Style x:Key="SidebarNavigationButton" TargetType="Button" BasedOn="{StaticResource IconButton}">
+                        <Style x:Key="SidebarNavigationButton" TargetType="Button">
                             <Setter Property="Width" Value="{Binding SidebarButtonWidth}"/>
-                            <Setter Property="Height" Value="54"/>
-                            <Setter Property="HorizontalContentAlignment" Value="Center"/>
-                            <Style.Triggers>
-                                <DataTrigger Binding="{Binding IsSidebarExpanded}" Value="True">
-                                    <Setter Property="HorizontalContentAlignment" Value="Left"/>
-                                </DataTrigger>
-                            </Style.Triggers>
+                            <Setter Property="Height" Value="38"/><Setter Property="Margin" Value="0,1"/>
+                            <Setter Property="Foreground" Value="#E5EDF8"/><Setter Property="Background" Value="Transparent"/>
+                            <Setter Property="BorderBrush" Value="Transparent"/><Setter Property="HorizontalContentAlignment" Value="Left"/>
+                            <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+                                <Border x:Name="NavBorder" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="3,0,0,0" CornerRadius="6" Padding="4,0">
+                                    <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/>
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="NavBorder" Property="Background" Value="#364961"/></Trigger>
+                                    <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="NavBorder" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/></Trigger>
+                                    <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.45"/></Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate></Setter.Value></Setter>
                         </Style>
                     </Border.Resources>
                     <Grid>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="70"/>
-                            <RowDefinition Height="*"/>
-                            <RowDefinition Height="64"/>
-                        </Grid.RowDefinitions>
-                        <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="8,0" VerticalAlignment="Center">
-                            <Button Width="54" Height="54" Command="{Binding ToggleSidebarCommand}" ToolTip="展开或收起导航" FontSize="25">
-                                <Button.Style>
-                                    <Style TargetType="Button" BasedOn="{StaticResource IconButton}">
-                                        <Setter Property="Content" Value="&#xE700;"/>
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding IsSidebarExpanded}" Value="True">
-                                                <Setter Property="Content" Value="&#xE76B;"/>
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </Button.Style>
-                            </Button>
+                        <Grid.RowDefinitions><RowDefinition Height="76"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                        <StackPanel Orientation="Horizontal" Margin="8,0" VerticalAlignment="Center">
+                            <Button Style="{StaticResource IconButton}" Width="48" Height="44" Command="{Binding ToggleSidebarCommand}" ToolTip="展开或收起导航" AutomationProperties.Name="展开或收起导航" Content="&#xE700;"/>
+                            <StackPanel VerticalAlignment="Center" Margin="8,0,0,0" Visibility="{Binding IsSidebarExpanded, Converter={StaticResource BoolToVis}}">
+                                <TextBlock Text="LAUNCHER" Foreground="White" FontSize="13" FontWeight="Bold"/>
+                                <TextBlock Text="PLUS / 游戏空间" Foreground="#8097B5" FontSize="10" Margin="0,3,0,0"/>
+                            </StackPanel>
                         </StackPanel>
-                        <StackPanel Grid.Row="1" Margin="8,4" VerticalAlignment="Top">
-                            <Button Style="{StaticResource SidebarNavigationButton}" Margin="0,0,0,9" Command="{Binding NavigateHomeCommand}" ToolTip="主页">
-                                <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE80F;" FontFamily="{StaticResource IconFont}" FontSize="20" Width="38" VerticalAlignment="Center" TextAlignment="Center"/><TextBlock Text="主页" FontFamily="{StaticResource DefaultFont}" FontSize="13" VerticalAlignment="Center" Visibility="{Binding IsSidebarExpanded, Converter={StaticResource BoolToVis}}"/></StackPanel>
-                            </Button>
-                            <Button Style="{StaticResource SidebarNavigationButton}" Margin="0,0,0,9" Command="{Binding NavigateUsersCommand}" ToolTip="{Binding languages.AccountManageTab}">
-                                <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE77B;" FontFamily="{StaticResource IconFont}" FontSize="20" Width="38" VerticalAlignment="Center" TextAlignment="Center"/><TextBlock Text="账号管理" FontFamily="{StaticResource DefaultFont}" FontSize="13" VerticalAlignment="Center" Visibility="{Binding IsSidebarExpanded, Converter={StaticResource BoolToVis}}"/></StackPanel>
-                            </Button>
-                            <Button Style="{StaticResource SidebarNavigationButton}" Margin="0,0,0,9" Command="{Binding OpenImagesDirectoryCommand}" ToolTip="{Binding languages.NavScreenshotsToolTip}" Visibility="{Binding NavScreenshotsVisible}">
-                                <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8B9;" FontFamily="{StaticResource IconFont}" FontSize="20" Width="38" VerticalAlignment="Center" TextAlignment="Center"/><TextBlock Text="截图" FontFamily="{StaticResource DefaultFont}" FontSize="13" VerticalAlignment="Center" Visibility="{Binding IsSidebarExpanded, Converter={StaticResource BoolToVis}}"/></StackPanel>
-                            </Button>
-                            <Button Style="{StaticResource SidebarNavigationButton}" Margin="0,0,0,9" Command="{Binding OpenQQGroupUrlCommand}" ToolTip="{Binding languages.NavQQGroupText}" Visibility="{Binding NavQQGroupVisible}">
-                                <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8B8;" FontFamily="{StaticResource IconFont}" FontSize="20" Width="38" VerticalAlignment="Center" TextAlignment="Center"/><TextBlock Text="社区" FontFamily="{StaticResource DefaultFont}" FontSize="13" VerticalAlignment="Center" Visibility="{Binding IsSidebarExpanded, Converter={StaticResource BoolToVis}}"/></StackPanel>
-                            </Button>
-                            <Button Style="{StaticResource SidebarNavigationButton}" Command="{Binding OpenAboutCommand}" ToolTip="{Binding languages.NavAboutText}" Visibility="{Binding NavAboutVisible}">
-                                <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE946;" FontFamily="{StaticResource IconFont}" FontSize="20" Width="38" VerticalAlignment="Center" TextAlignment="Center"/><TextBlock Text="关于" FontFamily="{StaticResource DefaultFont}" FontSize="13" VerticalAlignment="Center" Visibility="{Binding IsSidebarExpanded, Converter={StaticResource BoolToVis}}"/></StackPanel>
-                            </Button>
+                        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                            <StackPanel Margin="8,0,8,8">
+<TextBlock Text="开始游戏" Foreground="#7F95AE" FontSize="10" FontWeight="SemiBold" Margin="14,12,0,6" Visibility="{Binding IsSidebarExpanded, Converter={StaticResource BoolToVis}}"/>
+<Button Command="{Binding NavigateHomeCommand}"  ToolTip="游戏概览" AutomationProperties.Name="游戏概览" >
+<Button.Style><Style TargetType="Button" BasedOn="{StaticResource SidebarNavigationButton}"><Style.Triggers><DataTrigger Binding="{Binding CurrentSection}" Value="home"><Setter Property="Background" Value="#29384D"/><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/></DataTrigger></Style.Triggers></Style></Button.Style>
+<StackPanel Orientation="Horizontal"><TextBlock Text="&#xE80F;" FontFamily="{StaticResource IconFont}" FontSize="18" Width="38" TextAlignment="Center" VerticalAlignment="Center"/><TextBlock Text="游戏概览" FontFamily="{StaticResource DefaultFont}" FontSize="13" VerticalAlignment="Center" Visibility="{Binding IsSidebarExpanded, Converter={StaticResource BoolToVis}}"/></StackPanel>
+</Button>
+<Button Command="{Binding NavigateUsersCommand}"  ToolTip="账号管理" AutomationProperties.Name="账号管理" >
+<Button.Style><Style TargetType="Button" BasedOn="{StaticResource SidebarNavigationButton}"><Style.Triggers><DataTrigger Binding="{Binding CurrentSection}" Value="accounts"><Setter Property="Background" Value="#29384D"/><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/></DataTrigger></Style.Triggers></Style></Button.Style>
+<StackPanel Orientation="Horizontal"><TextBlock Text="&#xE77B;" FontFamily="{StaticResource IconFont}" FontSize="18" Width="38" TextAlignment="Center" VerticalAlignment="Center"/><TextBlock Text="账号管理" FontFamily="{StaticResource DefaultFont}" FontSize="13" VerticalAlignment="Center" Visibility="{Binding IsSidebarExpanded, Converter={StaticResource BoolToVis}}"/></StackPanel>
+</Button>
+<Button Command="{Binding NavigateSettingsCommand}"  ToolTip="安装与设置" AutomationProperties.Name="安装与设置" >
+<Button.Style><Style TargetType="Button" BasedOn="{StaticResource SidebarNavigationButton}"><Style.Triggers><DataTrigger Binding="{Binding CurrentSection}" Value="game-settings"><Setter Property="Background" Value="#29384D"/><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/></DataTrigger></Style.Triggers></Style></Button.Style>
+<StackPanel Orientation="Horizontal"><TextBlock Text="&#xE713;" FontFamily="{StaticResource IconFont}" FontSize="18" Width="38" TextAlignment="Center" VerticalAlignment="Center"/><TextBlock Text="安装与设置" FontFamily="{StaticResource DefaultFont}" FontSize="13" VerticalAlignment="Center" Visibility="{Binding IsSidebarExpanded, Converter={StaticResource BoolToVis}}"/></StackPanel>
+</Button>
+<TextBlock Text="记录与探索" Foreground="#7F95AE" FontSize="10" FontWeight="SemiBold" Margin="14,12,0,6" Visibility="{Binding IsSidebarExpanded, Converter={StaticResource BoolToVis}}"/>
+<Button Command="{Binding NavigateLibraryCommand}"  ToolTip="抽卡与时长" AutomationProperties.Name="抽卡与时长" >
+<Button.Style><Style TargetType="Button" BasedOn="{StaticResource SidebarNavigationButton}"><Style.Triggers><DataTrigger Binding="{Binding CurrentSection}" Value="library"><Setter Property="Background" Value="#29384D"/><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/></DataTrigger></Style.Triggers></Style></Button.Style>
+<StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8F1;" FontFamily="{StaticResource IconFont}" FontSize="18" Width="38" TextAlignment="Center" VerticalAlignment="Center"/><TextBlock Text="抽卡与时长" FontFamily="{StaticResource DefaultFont}" FontSize="13" VerticalAlignment="Center" Visibility="{Binding IsSidebarExpanded, Converter={StaticResource BoolToVis}}"/></StackPanel>
+</Button>
+<Button Command="{Binding OpenImagesDirectoryCommand}"  ToolTip="游戏截图" AutomationProperties.Name="游戏截图" Visibility="{Binding NavScreenshotsVisible}">
+<Button.Style><Style TargetType="Button" BasedOn="{StaticResource SidebarNavigationButton}"><Style.Triggers><DataTrigger Binding="{Binding CurrentSection}" Value="screenshots"><Setter Property="Background" Value="#29384D"/><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/></DataTrigger></Style.Triggers></Style></Button.Style>
+<StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8B9;" FontFamily="{StaticResource IconFont}" FontSize="18" Width="38" TextAlignment="Center" VerticalAlignment="Center"/><TextBlock Text="游戏截图" FontFamily="{StaticResource DefaultFont}" FontSize="13" VerticalAlignment="Center" Visibility="{Binding IsSidebarExpanded, Converter={StaticResource BoolToVis}}"/></StackPanel>
+</Button>
+<Button Command="{Binding NavigateFeaturesCommand}" CommandParameter="records" ToolTip="战绩与便笺" AutomationProperties.Name="战绩与便笺" >
+<Button.Style><Style TargetType="Button" BasedOn="{StaticResource SidebarNavigationButton}"><Style.Triggers><DataTrigger Binding="{Binding CurrentSection}" Value="records"><Setter Property="Background" Value="#29384D"/><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/></DataTrigger></Style.Triggers></Style></Button.Style>
+<StackPanel Orientation="Horizontal"><TextBlock Text="&#xE9D2;" FontFamily="{StaticResource IconFont}" FontSize="18" Width="38" TextAlignment="Center" VerticalAlignment="Center"/><TextBlock Text="战绩与便笺" FontFamily="{StaticResource DefaultFont}" FontSize="13" VerticalAlignment="Center" Visibility="{Binding IsSidebarExpanded, Converter={StaticResource BoolToVis}}"/></StackPanel>
+</Button>
+<TextBlock Text="更多功能" Foreground="#7F95AE" FontSize="10" FontWeight="SemiBold" Margin="14,12,0,6" Visibility="{Binding IsSidebarExpanded, Converter={StaticResource BoolToVis}}"/>
+<Button Command="{Binding NavigateFeaturesCommand}" CommandParameter="all" ToolTip="功能与工具" AutomationProperties.Name="功能与工具" >
+<Button.Style><Style TargetType="Button" BasedOn="{StaticResource SidebarNavigationButton}"><Style.Triggers><DataTrigger Binding="{Binding CurrentSection}" Value="tools"><Setter Property="Background" Value="#29384D"/><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/></DataTrigger></Style.Triggers></Style></Button.Style>
+<StackPanel Orientation="Horizontal"><TextBlock Text="&#xE80A;" FontFamily="{StaticResource IconFont}" FontSize="18" Width="38" TextAlignment="Center" VerticalAlignment="Center"/><TextBlock Text="功能与工具" FontFamily="{StaticResource DefaultFont}" FontSize="13" VerticalAlignment="Center" Visibility="{Binding IsSidebarExpanded, Converter={StaticResource BoolToVis}}"/></StackPanel>
+</Button>
+                            </StackPanel>
+                        </ScrollViewer>
+                        <StackPanel Grid.Row="2" Margin="8,8,8,12">
+                            <Border Height="1" Background="#30425670" Margin="6,0,6,8"/>
+<Button Command="{Binding NavigateProgramSettingsCommand}"  ToolTip="启动器设置" AutomationProperties.Name="启动器设置" >
+<Button.Style><Style TargetType="Button" BasedOn="{StaticResource SidebarNavigationButton}"><Style.Triggers><DataTrigger Binding="{Binding CurrentSection}" Value="app-settings"><Setter Property="Background" Value="#29384D"/><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/></DataTrigger></Style.Triggers></Style></Button.Style>
+<StackPanel Orientation="Horizontal"><TextBlock Text="&#xE713;" FontFamily="{StaticResource IconFont}" FontSize="18" Width="38" TextAlignment="Center" VerticalAlignment="Center"/><TextBlock Text="启动器设置" FontFamily="{StaticResource DefaultFont}" FontSize="13" VerticalAlignment="Center" Visibility="{Binding IsSidebarExpanded, Converter={StaticResource BoolToVis}}"/></StackPanel>
+</Button>
+                            <WrapPanel Margin="8,8,0,0">
+                                <Button Style="{StaticResource IconButton}" Width="32" Height="30" Content="&#xE8F2;" Command="{Binding OpenQQGroupUrlCommand}" ToolTip="交流社区" AutomationProperties.Name="交流社区" Visibility="{Binding NavQQGroupVisible}"/>
+                                <Button Style="{StaticResource IconButton}" Width="32" Height="30" Content="&#xE946;" Command="{Binding OpenAboutCommand}" ToolTip="关于启动器" AutomationProperties.Name="关于启动器" Visibility="{Binding NavAboutVisible}"/>
+                            </WrapPanel>
                         </StackPanel>
-                        <Button Grid.Row="2" Style="{StaticResource IconButton}" Width="{Binding SidebarButtonWidth}" Height="54" HorizontalAlignment="Left" Margin="8,0" VerticalAlignment="Center"
-                                Command="{Binding NavigateProgramSettingsCommand}" ToolTip="{Binding languages.NavSettingsText}" Content="&#xE713;" FontSize="20"/>
                     </Grid>
                 </Border>
-
                 <Grid Grid.Column="1">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="76"/>
                         <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
 
                     <!-- Game selector and window controls. -->
@@ -119,17 +140,12 @@
                                 <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
-                            <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,20,0">
-                                <Border Width="42" Height="42" Background="#30FFFFFF" CornerRadius="10">
-                                    <Image Source="/ICON.ico" Width="30" Height="30" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                </Border>
-                                <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
-                                    <TextBlock Text="{Binding Title}" Foreground="White" FontSize="17" FontWeight="SemiBold"/>
-                                    <TextBlock Text="{Binding ProgramVersionText}" Foreground="#9DFFFFFF" FontSize="11" Margin="0,2,0,0"/>
-                                </StackPanel>
+                            <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,20,0" Width="150">
+                                <TextBlock Text="当前游戏" Foreground="#8FA4BF" FontSize="10"/>
+                                <TextBlock Text="{Binding CurrentGameDisplayName}" Foreground="White" FontSize="16" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Margin="0,4,0,0"/>
                             </StackPanel>
                             <ListBox Grid.Column="1" ItemsSource="{Binding GameList}" SelectedIndex="{Binding SelectedGameIndex}" IsEnabled="{Binding CanChangeGameSelection}" Background="Transparent" BorderThickness="0"
-                                     HorizontalAlignment="Left" VerticalAlignment="Center" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled">
+                                     HorizontalAlignment="Left" VerticalAlignment="Center" ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Disabled" AutomationProperties.Name="切换游戏">
                                 <ListBox.ItemsPanel>
                                     <ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate>
                                 </ListBox.ItemsPanel>
@@ -139,7 +155,7 @@
                                         <Setter Property="Template">
                                             <Setter.Value>
                                                 <ControlTemplate TargetType="ListBoxItem">
-                                                    <Border x:Name="GameTab" Width="48" Height="48" Background="#1AFFFFFF" BorderBrush="#22FFFFFF" BorderThickness="1" CornerRadius="10">
+                                                    <Border x:Name="GameTab" Width="42" Height="42" Background="#1AFFFFFF" BorderBrush="#22FFFFFF" BorderThickness="1" CornerRadius="10">
                                                         <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                                     </Border>
                                                     <ControlTemplate.Triggers>
@@ -153,7 +169,7 @@
                                 </ListBox.ItemContainerStyle>
                                 <ListBox.ItemTemplate>
                                     <DataTemplate>
-                                        <Image Width="36" Height="36" Source="{Binding IconPath}" Stretch="Uniform">
+                                        <Image Width="32" Height="32" Source="{Binding IconPath}" Stretch="Uniform" ToolTip="{Binding DisplayName}" AutomationProperties.Name="{Binding DisplayName}">
                                             <Image.Style>
                                                 <Style TargetType="Image">
                                                     <Setter Property="Opacity" Value="1"/>
@@ -174,9 +190,24 @@
                     </Border>
 
                     <Grid Grid.Row="1">
-                        <Border x:Name="PageOverlay" Background="#A60C121C" Visibility="{Binding OverlayVisible}"/>
+                        <Border x:Name="PageOverlay" Background="#E80C121C" Visibility="{Binding OverlayVisible}"/>
                         <ContentControl x:Name="PageContent" Content="{Binding CurrentPage}"/>
                     </Grid>
+                    <Border Grid.Row="2" Background="#F0192637" BorderBrush="#405169" BorderThickness="0,1,0,0" Padding="18,10"
+                            Visibility="{Binding ShowProgressPanel, Converter={StaticResource BoolToVis}}">
+                        <Grid>
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                            <StackPanel Margin="0,0,16,0">
+                                <TextBlock Text="{Binding InstallStatusTitle}" Foreground="White" FontSize="12" TextTrimming="CharacterEllipsis"/>
+                                <ProgressBar Style="{StaticResource AccentProgressBar}" Value="{Binding InstallService.ProgressPercent, Mode=OneWay}" Maximum="100" Height="3" Margin="0,7,0,0"/>
+                                <TextBlock Text="{Binding InstallDetailText}" Foreground="#AFC0D7" FontSize="10" Margin="0,5,0,0" TextTrimming="CharacterEllipsis"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button Content="{Binding InstallControlText}" Command="{Binding ToggleInstallPauseCommand}" IsEnabled="{Binding CanToggleInstallPause}" Padding="12,7" Margin="0,0,8,0"/>
+                                <Button Content="任务详情" Command="{Binding NavigateHomeCommand}" Padding="12,7"/>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
                 </Grid>
             </Grid>
         </Grid>

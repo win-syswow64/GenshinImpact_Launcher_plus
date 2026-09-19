@@ -9,6 +9,7 @@
                 <ResourceDictionary Source="Themes/WinUI3Theme.xaml"/>
             </ResourceDictionary.MergedDictionaries>
             <conv:BoolToVisibilityConverter x:Key="BoolToVis"/>
+            <conv:IndexEqualsConverter x:Key="IndexEquals"/>
             <conv:ProgressToWidthConverter x:Key="ProgressToWidth"/>
         </ResourceDictionary>
     </Application.Resources>

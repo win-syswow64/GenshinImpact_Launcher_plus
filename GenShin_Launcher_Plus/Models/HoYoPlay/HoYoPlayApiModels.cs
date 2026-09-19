@@ -150,6 +150,15 @@ public class GameConfigResponse
 
 public class GameLaunchConfig
 {
+    [JsonPropertyName("game_screenshot_dir")]
+    public string? ScreenshotDirectory { get; set; }
+
+    [JsonPropertyName("audio_pkg_scan_dir")]
+    public string? AudioPackageScanFile { get; set; }
+
+    [JsonPropertyName("audio_pkg_res_dir")]
+    public string? AudioResourceDirectory { get; set; }
+
     [JsonPropertyName("game")]
     public GameIdInfo Game { get; set; }
 
@@ -263,6 +272,12 @@ public class SophonManifestFileInfo
 
 public class SophonDownloadUrl
 {
+    public string BuildUrl(string id)
+    {
+        var url = $"{UrlPrefix.TrimEnd('/')}/{System.Uri.EscapeDataString(id)}";
+        return string.IsNullOrWhiteSpace(UrlSuffix) ? url : $"{url}?{UrlSuffix.TrimStart('?')}";
+    }
+
     [JsonPropertyName("encryption")]
     public int Encryption { get; set; }
 

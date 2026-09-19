@@ -5,6 +5,15 @@ using System.Windows.Data;
 
 namespace GenShin_Launcher_Plus.Converters;
 
+public class IndexEqualsConverter : IValueConverter
+{
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+        => value is int index && int.TryParse(parameter?.ToString(), out var expected) && index == expected;
+
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
+        => Binding.DoNothing;
+}
+
 public class BoolToVisibilityConverter : IValueConverter
 {
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture)

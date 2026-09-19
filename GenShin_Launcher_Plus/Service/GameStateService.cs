@@ -1,5 +1,6 @@
 ﻿using System;
 using System.IO;
+using System.Linq;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
@@ -15,6 +16,34 @@ namespace GenShin_Launcher_Plus.Service;
 /// </summary>
 public static class GameStateService
 {
+    public static async Task<Version?> GetLocalVersionAsync(string gameBiz, string installPath, CancellationToken ct = default)
+    {
+        var configured = GetLocalVersion(installPath);
+        if (configured != null) return configured;
+        var profile = GameProfiles.FindById(new GameBiz(gameBiz).Game);
+        if (profile == null) return null;
+        var exe = Path.Combine(installPath, profile.GetExeName(new GameBiz(gameBiz)));
+        if (!File.Exists(exe)) return null;
+        try
+        {
+            var info = await HoYoPlayApiService.GetGameScanInfoAsync(gameBiz, ct);
+            if (info == null) return null;
+            await using var file = new FileStream(exe, FileMode.Open, FileAccess.Read, FileShare.Read);
+            var hash = Convert.ToHexString(await System.Security.Cryptography.MD5.HashDataAsync(file, ct));
+            return GetFingerprintVersion(info, hash);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (Exception ex) { Logger.Warn($"Executable fingerprint unavailable: {ex.Message}", "GameState"); return null; }
+    }
+
+    internal static Version? GetFingerprintVersion(Models.HoYoPlay.GameScanInfo info, string hash)
+    {
+        var versions = info.Executables
+            .Where(exe => string.Equals(exe.MD5, hash, StringComparison.OrdinalIgnoreCase))
+            .Select(exe => Version.TryParse(exe.Version, out var version) ? version : null)
+            .Where(version => version != null).Distinct().ToList();
+        return versions.Count == 1 ? versions[0] : null;
+    }
     /// <summary>
     /// Get the local game version from config.ini
     /// </summary>
@@ -103,7 +132,7 @@ public static class GameStateService
             profile,
             new GameBiz(gameBiz),
             trustExplicitPath: true);
-        info.LocalVersion = GetLocalVersion(installPath);
+        info.LocalVersion = await GetLocalVersionAsync(gameBiz, installPath, ct).ConfigureAwait(false);
 
         if (!info.IsInstalled)
         {

@@ -5,43 +5,50 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              mc:Ignorable="d">
     <Grid>
-        <!-- Top bar -->
-        <Border Height="64" VerticalAlignment="Top" Style="{StaticResource SubPageHeader}">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="190"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+        <!-- Categories remain visible while the selected settings scroll. -->
+        <Border Grid.Column="0" Style="{StaticResource SubPageHeader}">
             <Grid>
-            <StackPanel Orientation="Horizontal">
+            <StackPanel>
                 <Button Style="{StaticResource IconButton}" Width="36" Height="36"
                         Content="&#xE72B;" Foreground="#B0FFFFFF"
                         Command="{Binding ThisPageRemoveCommand}" ToolTip="{Binding languages.BackToolTip}"
                         VerticalAlignment="Center" Margin="0,0,8,0"/>
                 <!-- Game mode tabs -->
-                <RadioButton Style="{StaticResource NavButton}" IsChecked="True"
+                <RadioButton Style="{StaticResource NavButton}"
+                             IsChecked="{Binding FlipViewSelectedIndex, Converter={StaticResource IndexEquals}, ConverterParameter=0, Mode=OneWay}"
                              Command="{Binding SwitchGameSettingsCommand}" GroupName="GameTab"
                              Visibility="{Binding GameSettingsVisible}">
                     <TextBlock Text="{Binding languages.GameSettingsTab}" FontSize="13"/>
                 </RadioButton>
 
                 <RadioButton Style="{StaticResource NavButton}"
+                             IsChecked="{Binding FlipViewSelectedIndex, Converter={StaticResource IndexEquals}, ConverterParameter=1, Mode=OneWay}"
                              Command="{Binding SwitchAccountCommand}" GroupName="GameTab"
                              Visibility="{Binding GameSettingsVisible}">
                     <TextBlock Text="{Binding languages.AccountManageTab}" FontSize="13"/>
                 </RadioButton>
                 <!-- Program mode tabs -->
-                <RadioButton Style="{StaticResource NavButton}" IsChecked="True"
+                <RadioButton Style="{StaticResource NavButton}"
+                             IsChecked="{Binding FlipViewSelectedIndex, Converter={StaticResource IndexEquals}, ConverterParameter=2, Mode=OneWay}"
                              Command="{Binding SwitchThemeSettingsCommand}" GroupName="ProgramTab"
                              Visibility="{Binding ProgramSettingsVisible}">
                     <TextBlock Text="{Binding languages.ThemeSettingsTab}" FontSize="13"/>
                 </RadioButton>
                 <RadioButton Style="{StaticResource NavButton}"
+                             IsChecked="{Binding FlipViewSelectedIndex, Converter={StaticResource IndexEquals}, ConverterParameter=3, Mode=OneWay}"
                              Command="{Binding SwitchLanguageSettingsCommand}" GroupName="ProgramTab"
                              Visibility="{Binding ProgramSettingsVisible}">
                     <TextBlock Text="{Binding languages.LanguageSettingsTab}" FontSize="13"/>
                 </RadioButton>
                 <RadioButton Style="{StaticResource NavButton}"
+                             IsChecked="{Binding FlipViewSelectedIndex, Converter={StaticResource IndexEquals}, ConverterParameter=4, Mode=OneWay}"
                              Command="{Binding SwitchFunctionSettingsCommand}" GroupName="ProgramTab"
                              Visibility="{Binding ProgramSettingsVisible}">
                     <TextBlock Text="{Binding languages.FunctionSettingsTab}" FontSize="13"/>
                 </RadioButton>
                 <RadioButton Style="{StaticResource NavButton}"
+                             IsChecked="{Binding FlipViewSelectedIndex, Converter={StaticResource IndexEquals}, ConverterParameter=5, Mode=OneWay}"
                              Command="{Binding SwitchProgramSettingsTabCommand}" GroupName="ProgramTab"
                              Visibility="{Binding ProgramSettingsVisible}">
                     <TextBlock Text="{Binding languages.ProgramSettingsTab}" FontSize="13"/>
@@ -56,7 +63,7 @@
         </Border>
 
         <!-- Tab Content -->
-        <Grid Margin="20,80,20,20" IsEnabled="{Binding IsPageEnabled}" Background="#2418222F" ClipToBounds="True">
+        <Grid Grid.Column="1" Margin="16,20,20,20" IsEnabled="{Binding IsPageEnabled}" Background="#2418222F" ClipToBounds="True">
             <TabControl SelectedIndex="{Binding FlipViewSelectedIndex}"
                         BorderThickness="0" Background="Transparent" Padding="0">
                 <TabControl.Template>

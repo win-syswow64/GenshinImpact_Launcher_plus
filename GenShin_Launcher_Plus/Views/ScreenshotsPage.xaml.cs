@@ -1,5 +1,8 @@
 ﻿using System;
 using System.Windows;
+using System.Threading;
+using GenShin_Launcher_Plus.Service;
+using GenShin_Launcher_Plus.Helper;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media.Imaging;
@@ -14,6 +17,7 @@ namespace GenShin_Launcher_Plus.Views
         private readonly ScreenshotsPageViewModel _vm;
         private ScrollViewer? _scrollViewer;
         private bool _initialized;
+        private CancellationTokenSource? _loadCancellation;
 
         public ScreenshotsPage()
         {
@@ -28,6 +32,8 @@ namespace GenShin_Launcher_Plus.Views
         {
             if (_initialized) return;
             _initialized = true;
+            _loadCancellation = new CancellationTokenSource();
+            var token = _loadCancellation.Token;
 
             _vm.BackCommand = new RelayCommand(() =>
                 App.Current.ThisMainWindow.NavigateBack());
@@ -38,9 +44,30 @@ namespace GenShin_Launcher_Plus.Views
             _vm.LoadingText = lang?.DownProgress ?? "Loading...";
             _vm.EmptyText = lang?.ScreenPathErr ?? "No screenshots found";
 
-            var screenshotPath = System.IO.Path.Combine(
-                App.Current.DataModel.GamePath, "ScreenShot");
-            await _vm.LoadScreenshotsAsync(screenshotPath);
+            var gamePath = App.Current.DataModel.GamePath;
+            var gameBiz = App.Current.DataModel.ActiveGameBiz;
+            try
+            {
+                // Existing screenshots remain available while metadata is loading.
+                var fallbackPath = System.IO.Path.Combine(gamePath, "ScreenShot");
+                await _vm.LoadScreenshotsAsync(fallbackPath, token);
+                var config = await HoYoPlayApiService.GetGameConfigAsync(gameBiz, token);
+                token.ThrowIfCancellationRequested();
+                var screenshotPath = HoYoPlayApiService.ResolveSafeChildPath(
+                    gamePath, config?.ScreenshotDirectory ?? "ScreenShot")
+                    ?? fallbackPath;
+                if (!string.Equals(screenshotPath, fallbackPath, StringComparison.OrdinalIgnoreCase))
+                    await _vm.LoadScreenshotsAsync(screenshotPath, token);
+                token.ThrowIfCancellationRequested();
+            }
+            catch (OperationCanceledException) { return; }
+            catch (Exception ex)
+            {
+                Logger.Warn($"Cannot load screenshots: {ex.Message}", "Screenshots");
+                _vm.IsLoading = Visibility.Collapsed;
+                _vm.IsEmpty = Visibility.Visible;
+                return;
+            }
 
             _scrollViewer = FindScrollViewer(ImageListBox);
             if (_scrollViewer != null)
@@ -52,6 +79,10 @@ namespace GenShin_Launcher_Plus.Views
 
         private void OnUnloaded(object sender, RoutedEventArgs e)
         {
+            _loadCancellation?.Cancel();
+            _loadCancellation?.Dispose();
+            _loadCancellation = null;
+            _initialized = false;
             _vm?.UnloadAll();
             if (_scrollViewer != null)
                 _scrollViewer.ScrollChanged -= OnScrollChanged;

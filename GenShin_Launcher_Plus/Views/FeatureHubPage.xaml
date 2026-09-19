@@ -1,0 +1,54 @@
+<UserControl x:Class="GenShin_Launcher_Plus.Views.FeatureHubPage"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Margin="28,24" MaxWidth="1200">
+            <TextBlock Text="{Binding ContextLabel}" Foreground="{DynamicResource AccentBrush}" FontSize="12"/>
+            <TextBlock Text="{Binding Title}" Foreground="White" FontSize="28" FontWeight="SemiBold" Margin="0,6,0,8"/>
+            <TextBlock Text="{Binding Description}" Foreground="#BFFFFFFF" TextWrapping="Wrap"/>
+            <Grid Margin="0,20,0,16">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <StackPanel>
+                    <TextBlock Text="查找功能" Foreground="#BFFFFFFF" FontSize="12" Margin="0,0,0,6"/>
+                    <TextBox Style="{StaticResource InputTextBox}" Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" Width="300" MaxWidth="360" HorizontalAlignment="Left" Margin="0,0,20,0" Padding="10,8" ToolTip="按名称、用途或状态搜索" AutomationProperties.Name="查找功能"/>
+                </StackPanel>
+                <TextBlock Grid.Column="1" Text="{Binding Summary}" VerticalAlignment="Bottom" Foreground="#BFFFFFFF" Margin="0,0,0,10"/>
+            </Grid>
+            <Border Background="#202EAFCA" BorderBrush="#504E899F" BorderThickness="1" CornerRadius="10" Padding="14" Margin="0,0,0,18">
+                <TextBlock Text="标有“待移植”的项目仅预留位置，暂时不能使用；完成后将在原位置开放。" Foreground="#DFFFFFFF" TextWrapping="Wrap"/>
+            </Border>
+            <TextBlock Text="没有匹配的功能，请尝试其他关键词。" Foreground="White" Margin="0,10" Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVis}}"/>
+            <ItemsControl ItemsSource="{Binding Groups}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <StackPanel Margin="0,0,0,22">
+                            <TextBlock Text="{Binding Title}" Foreground="White" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,10"/>
+                            <ItemsControl ItemsSource="{Binding Items}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Background="#D51C2736" BorderBrush="#304F627C" BorderThickness="1" CornerRadius="12" Padding="16" Margin="0,0,0,8">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions><ColumnDefinition Width="40"/><ColumnDefinition Width="*"/><ColumnDefinition Width="112"/></Grid.ColumnDefinitions>
+                                                <TextBlock Text="{Binding Icon}" FontFamily="{StaticResource IconFont}" FontSize="21" Foreground="{DynamicResource AccentBrush}" Margin="0,4,0,0"/>
+                                                <StackPanel Grid.Column="1" Margin="0,0,16,0">
+                                                    <TextBlock Text="{Binding Title}" Foreground="White" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                                    <TextBlock Text="{Binding Detail}" Foreground="#BFFFFFFF" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                                                </StackPanel>
+                                                <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding Status}" HorizontalAlignment="Right" FontSize="11" Margin="0,0,0,8">
+                                                        <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Foreground" Value="#E8C98E"/><Style.Triggers><DataTrigger Binding="{Binding IsAvailable}" Value="True"><Setter Property="Foreground" Value="#9BD9BA"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
+                                                    </TextBlock>
+                                                    <Button Content="{Binding ActionText}" Command="{Binding DataContext.OpenCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" IsEnabled="{Binding IsAvailable}" Padding="10,7" ToolTip="{Binding Detail}"/>
+                                                </StackPanel>
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

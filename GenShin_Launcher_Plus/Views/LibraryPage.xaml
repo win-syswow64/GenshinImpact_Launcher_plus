@@ -1,0 +1,123 @@
+<UserControl x:Class="GenShin_Launcher_Plus.Views.LibraryPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <UserControl.Resources>
+        <Style TargetType="TabControl">
+            <Setter Property="Background" Value="#172333"/><Setter Property="Foreground" Value="White"/>
+            <Setter Property="BorderBrush" Value="#405066"/>
+        </Style>
+        <Style TargetType="TabItem">
+            <Setter Property="Foreground" Value="#CCFFFFFF"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TabItem">
+                        <Border x:Name="TabBorder" Background="#222F41" Padding="14,9" Margin="0,0,2,0" BorderThickness="0,0,0,2" BorderBrush="Transparent">
+                            <ContentPresenter ContentSource="Header"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsSelected" Value="True"><Setter TargetName="TabBorder" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/><Setter Property="Foreground" Value="White"/></Trigger>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="TabBorder" Property="Background" Value="#354760"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style TargetType="DataGrid">
+            <Setter Property="Background" Value="#172333"/><Setter Property="Foreground" Value="White"/>
+            <Setter Property="RowBackground" Value="#172333"/><Setter Property="AlternatingRowBackground" Value="#202F43"/>
+            <Setter Property="BorderBrush" Value="#405066"/><Setter Property="GridLinesVisibility" Value="None"/>
+            <Setter Property="HeadersVisibility" Value="Column"/><Setter Property="RowHeight" Value="34"/>
+            <Setter Property="ColumnHeaderHeight" Value="34"/>
+        </Style>
+        <Style TargetType="DataGridColumnHeader">
+            <Setter Property="Background" Value="#2D3C51"/><Setter Property="Foreground" Value="White"/>
+            <Setter Property="Padding" Value="8,4"/><Setter Property="BorderThickness" Value="0"/>
+        </Style>
+        <Style TargetType="DataGridCell"><Setter Property="Padding" Value="8,4"/><Setter Property="BorderThickness" Value="0"/></Style>
+    </UserControl.Resources>
+    <Grid Margin="24,16">
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+        <StackPanel Margin="0,0,0,16">
+            <TextBlock Text="游戏记录" FontSize="26" Foreground="White"/>
+            <TextBlock Text="{Binding ContextLabel}" Foreground="#CCFFFFFF" Margin="0,6,0,0"/>
+        </StackPanel>
+        <TabControl x:Name="LibraryTabs" Grid.Row="1">
+            <TabItem Header="抽卡档案">
+                <Grid Margin="12">
+                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                    <WrapPanel IsEnabled="{Binding IsIdle}">
+                        <Button Content="导入 UIGF v4" Command="{Binding ImportCommand}" Margin="0,0,8,8" Padding="12,6"/>
+                        <Button Content="导出全部账号" Command="{Binding ExportCommand}" Margin="0,0,8,8" Padding="12,6"/>
+                        <Button Content="刷新" Command="{Binding RefreshCommand}" Margin="0,0,8,8" Padding="12,6"/>
+                        <Button Content="从游戏缓存同步" Command="{Binding ReadCacheCommand}" Margin="0,0,8,8" Padding="12,6"/>
+                    </WrapPanel>
+                    <Grid Grid.Row="1" Margin="0,0,0,8" IsEnabled="{Binding IsIdle}">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                        <TextBox Style="{StaticResource InputTextBox}" Text="{Binding Link, UpdateSourceTrigger=PropertyChanged}" MinWidth="120" VerticalContentAlignment="Center" ToolTip="粘贴当前区服的官方抽卡记录链接；同步后自动清空" AutomationProperties.Name="官方抽卡记录链接"/>
+                        <Button Grid.Column="1" Content="同步当前区服" Command="{Binding SyncCommand}" Padding="12,6" Margin="8,0,0,0"/>
+                    </Grid>
+                    <TextBlock Grid.Row="2" Text="下表显示所有已导入账号。统计仅覆盖已保存记录，不能据此判断必出保底。" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                    <TabControl Grid.Row="3">
+                        <TabItem Header="记录明细">
+                            <DataGrid ItemsSource="{Binding Records}" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" EnableRowVirtualization="True">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="游戏" Binding="{Binding Game}" Width="70"/>
+                                    <DataGridTextColumn Header="UID" Binding="{Binding Uid}" Width="110"/>
+                                    <DataGridTextColumn Header="卡池" Binding="{Binding Type}" Width="60"/>
+                                    <DataGridTextColumn Header="名称" Binding="{Binding Name}" Width="*" MinWidth="100"/>
+                                    <DataGridTextColumn Header="稀有度" Binding="{Binding Rank}" Width="60"/>
+                                    <DataGridTextColumn Header="时间" Binding="{Binding Time}" Width="160"/>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </TabItem>
+                        <TabItem Header="账号与卡池统计">
+                            <DataGrid ItemsSource="{Binding Statistics}" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="游戏" Binding="{Binding Game}" Width="70"/>
+                                    <DataGridTextColumn Header="UID" Binding="{Binding Uid}" Width="110"/>
+                                    <DataGridTextColumn Header="卡池" Binding="{Binding Pool}" Width="60"/>
+                                    <DataGridTextColumn Header="记录数" Binding="{Binding Count}" Width="70"/>
+                                    <DataGridTextColumn Header="五星 / S 级" Binding="{Binding HighestRankCount}" Width="100"/>
+                                    <DataGridTextColumn Header="其后累计次数" Binding="{Binding SinceLastHighest}" Width="*" MinWidth="110"/>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </TabItem>
+                    </TabControl>
+                </Grid>
+            </TabItem>
+            <TabItem Header="游戏时长">
+                <Grid Margin="12">
+                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                    <TextBlock Text="{Binding TimeSummary}" FontSize="18" TextWrapping="Wrap" Margin="0,0,0,12"/>
+                    <TextBlock Grid.Row="1" Text="从本启动器启动后自动记录，关闭主窗口后仍会记录。后台记录进程异常退出时，保留最后一次保存的时长。" TextWrapping="Wrap" Margin="0,0,0,12"/>
+                    <WrapPanel Grid.Row="2" IsEnabled="{Binding IsIdle}">
+                        <Button Content="刷新统计" Command="{Binding RefreshCommand}" Margin="0,0,8,8" Padding="12,6"/>
+                        <Button Content="导出时长" Command="{Binding ExportTimeCommand}" Margin="0,0,8,8" Padding="12,6"/>
+                    </WrapPanel>
+                    <DataGrid Grid.Row="3" ItemsSource="{Binding Sessions}" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="开始时间" Binding="{Binding Started, StringFormat=yyyy-MM-dd HH:mm:ss zzz}" Width="*"/>
+                            <DataGridTextColumn Header="最后记录" Binding="{Binding LastSeen, StringFormat=yyyy-MM-dd HH:mm:ss zzz}" Width="*"/>
+                            <DataGridTextColumn Header="分钟" Binding="{Binding Minutes, StringFormat=F1}" Width="65"/>
+                            <DataGridCheckBoxColumn Header="已正常结束" Binding="{Binding Completed}" Width="100"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </Grid>
+            </TabItem>
+            <TabItem Header="云游戏" Visibility="{Binding SupportsCloud, Converter={StaticResource BoolToVis}}">
+                <StackPanel Margin="16" IsEnabled="{Binding IsIdle}">
+                    <TextBlock Text="云游戏客户端" FontSize="20" Margin="0,0,0,12"/>
+                    <TextBlock Text="自动检测当前区服安装的云游戏客户端，启动后记录运行时长。" TextWrapping="Wrap" Margin="0,0,0,12"/>
+                    <WrapPanel>
+                        <Button Content="启动云游戏" Command="{Binding StartCloudCommand}" Padding="16,8" Margin="0,0,12,12"/>
+                        <Button Content="官网下载" Command="{Binding DownloadCloudCommand}" Padding="16,8" Margin="0,0,12,12"/>
+                    </WrapPanel>
+                </StackPanel>
+            </TabItem>
+        </TabControl>
+        <DockPanel Grid.Row="2" Margin="0,12,0,0">
+            <Button DockPanel.Dock="Right" Content="取消同步" Command="{Binding CancelCommand}" Visibility="{Binding IsBusy, Converter={StaticResource BoolToVis}}" Padding="12,6"/>
+            <TextBlock Text="{Binding Status}" Foreground="White" TextWrapping="Wrap" VerticalAlignment="Center"/>
+        </DockPanel>
+    </Grid>
+</UserControl>

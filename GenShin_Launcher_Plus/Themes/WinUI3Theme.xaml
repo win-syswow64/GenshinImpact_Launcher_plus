@@ -523,7 +523,7 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ProgressBar">
-                    <Grid Height="{TemplateBinding Height}">
+                    <Grid x:Name="PART_Track" Height="{TemplateBinding Height}">
                         <Border Background="{TemplateBinding Background}" CornerRadius="2"/>
                         <Border x:Name="PART_Indicator"
                                 Background="{TemplateBinding Foreground}"

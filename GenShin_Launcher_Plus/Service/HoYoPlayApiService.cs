@@ -20,7 +20,7 @@ namespace GenShin_Launcher_Plus.Service;
 /// <summary>
 /// HoYoPlay API client with full Sophon chunk support.
 /// </summary>
-public static class HoYoPlayApiService
+public static partial class HoYoPlayApiService
 {
     private static readonly HttpClient _httpClient = new(new SocketsHttpHandler
     {
@@ -40,6 +40,28 @@ public static class HoYoPlayApiService
     private static readonly TimeSpan ContentRequestTimeout = TimeSpan.FromSeconds(15);
 
     #region API Calls
+
+    public static async Task<GameLaunchConfig?> GetGameConfigAsync(string gameBiz, CancellationToken ct = default)
+    {
+        var launcherId = HoYoPlayGameMap.GetLauncherId(gameBiz);
+        var gameId = HoYoPlayGameMap.GetApiGameId(gameBiz);
+        if (launcherId == null || gameId == null) return null;
+        try
+        {
+            var url = $"{HoYoPlayGameMap.GetApiBaseUrl(gameBiz)}getGameConfigs?launcher_id={launcherId}&language=zh-cn&game_ids[]={gameId}";
+            var json = await GetStringAsync(url, MetadataRequestTimeout, ct).ConfigureAwait(false);
+            var response = JsonSerializer.Deserialize<HoYoApiResponse<GameConfigResponse>>(json, _jsonOptions);
+            return response?.Retcode == 0
+                ? response.Data?.LaunchConfigs?.FirstOrDefault(x => x.Game?.Id == gameId)
+                : null;
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (Exception ex)
+        {
+            Logger.Warn($"GetGameConfig: {ex.Message}", "HoYoPlay");
+            return null;
+        }
+    }
 
     public static async Task<GamePackageInfo?> GetGamePackageAsync(string gameBiz, CancellationToken ct = default)
     {
@@ -228,10 +250,10 @@ public static class HoYoPlayApiService
         try
         {
             var sophonBase = HoYoPlayGameMap.GetSophonBaseUrl(gameBiz);
-            var url = $"{sophonBase}getBuild?branch={branchPackage.Branch}&package_id={branchPackage.PackageId}&password={branchPackage.Password}";
-            if (!string.IsNullOrEmpty(tag)) url += $"&tag={tag}";
+            var url = $"{sophonBase}getBuild?branch={Uri.EscapeDataString(branchPackage.Branch)}&package_id={Uri.EscapeDataString(branchPackage.PackageId)}&password={Uri.EscapeDataString(branchPackage.Password)}";
+            if (!string.IsNullOrEmpty(tag)) url += $"&tag={Uri.EscapeDataString(tag)}";
 
-            Logger.Debug($"Fetching Sophon chunk build: {url}", "HoYoPlay");
+            Logger.Debug("Fetching Sophon chunk build", "HoYoPlay");
             var json = await GetStringAsync(url, MetadataRequestTimeout, ct).ConfigureAwait(false);
             var resp = JsonSerializer.Deserialize<HoYoApiResponse<SophonChunkBuildResponse>>(json, _jsonOptions);
             if (resp?.Retcode != 0) { Logger.Warn($"GetSophonChunkBuild error: {resp?.Retcode}", "HoYoPlay"); return null; }
@@ -255,40 +277,32 @@ public static class HoYoPlayApiService
             if (string.IsNullOrWhiteSpace(cacheFileName)) return null;
             var cacheFile = Path.Combine(cacheDir, cacheFileName);
 
-            byte[] raw;
-
-            // Check cache
-            if (File.Exists(cacheFile) && new FileInfo(cacheFile).Length == manifestFile.CompressedSize)
+            if (File.Exists(cacheFile))
             {
-                raw = await File.ReadAllBytesAsync(cacheFile, ct);
-                using var md5 = MD5.Create();
-                using var ds = new DecompressionStream(new MemoryStream(raw));
-                using var ms = new MemoryStream();
-                await ds.CopyToAsync(ms, ct);
-                ms.Position = 0;
-                var hash = Convert.ToHexString(await md5.ComputeHashAsync(ms, ct));
-                if (string.Equals(hash, manifestFile.Checksum, StringComparison.OrdinalIgnoreCase))
+                try
                 {
-                    ms.Position = 0;
-                    var manifest = SophonChunkManifest.Parser.ParseFrom(ms);
-                    Logger.Debug($"Manifest loaded from cache: {manifestFile.Id} ({manifest.Chuncks.Count} files)", "Sophon");
-                    return manifest;
+                    return DecodeManifest(await File.ReadAllBytesAsync(cacheFile, ct), manifestDownload, manifestFile);
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+                catch (Exception ex)
+                {
+                    Logger.Debug($"Ignoring invalid manifest cache: {ex.Message}", "Sophon");
                 }
             }
 
-            // Download
-            var url = $"{manifestDownload.UrlPrefix.TrimEnd('/')}/{Uri.EscapeDataString(manifestFile.Id)}";
-            Logger.Debug($"Downloading manifest: {url}", "Sophon");
+            var url = manifestDownload.BuildUrl(manifestFile.Id);
             var data = await GetBytesAsync(url, TimeSpan.FromMinutes(2), ct).ConfigureAwait(false);
-            await File.WriteAllBytesAsync(cacheFile, data, ct);
-
-            // Decompress zstd and parse protobuf
-            using var decompressed = new DecompressionStream(new MemoryStream(data));
-            using var result = new MemoryStream();
-            await decompressed.CopyToAsync(result, ct);
-            result.Position = 0;
-
-            var parsed = SophonChunkManifest.Parser.ParseFrom(result);
+            var parsed = DecodeManifest(data, manifestDownload, manifestFile);
+            var temporary = cacheFile + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                await File.WriteAllBytesAsync(temporary, data, ct);
+                File.Move(temporary, cacheFile, true);
+            }
+            finally
+            {
+                if (File.Exists(temporary)) File.Delete(temporary);
+            }
             Logger.Debug($"Manifest parsed: {manifestFile.Id} ({parsed.Chuncks.Count} files)", "Sophon");
             return parsed;
         }
@@ -301,6 +315,38 @@ public static class HoYoPlayApiService
             Logger.Warn($"DownloadChunkManifest failed: {ex.Message}", "Sophon");
             return null;
         }
+    }
+
+    internal static SophonChunkManifest DecodeManifest(byte[] data, SophonDownloadUrl download, SophonManifestFileInfo info)
+        => SophonChunkManifest.Parser.ParseFrom(DecodeManifestBytes(data, download, info));
+
+    internal static byte[] DecodeManifestBytes(byte[] data, SophonDownloadUrl download, SophonManifestFileInfo info)
+    {
+        if (download.Encryption != 0)
+            throw new InvalidDataException("Encrypted Sophon manifests are unsupported.");
+        if (data.LongLength != info.CompressedSize)
+            throw new InvalidDataException("Manifest download size mismatch.");
+        using var input = new MemoryStream(data);
+        using Stream decoded = download.Compression switch
+        {
+            0 => input,
+            1 => new DecompressionStream(input),
+            _ => throw new InvalidDataException("Unsupported Sophon compression."),
+        };
+        using var output = new MemoryStream();
+        var buffer = new byte[65536];
+        int read;
+        while ((read = decoded.Read(buffer, 0, buffer.Length)) > 0)
+        {
+            if (output.Length + read > info.UncompressedSize)
+                throw new InvalidDataException("Manifest exceeds expected size.");
+            output.Write(buffer, 0, read);
+        }
+        var bytes = output.ToArray();
+        if (bytes.LongLength != info.UncompressedSize ||
+            !string.Equals(Convert.ToHexString(MD5.HashData(bytes)), info.Checksum, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("Manifest checksum or size mismatch.");
+        return bytes;
     }
 
     private static async Task<string> GetStringAsync(string url, TimeSpan timeout, CancellationToken cancellationToken)
@@ -410,7 +456,8 @@ public static class HoYoPlayApiService
             Logger.Debug($"Processing manifest {manifestIndex}/{manifestTotal}: {mf} (files={manifest.Stats?.FileCount}, chunks={manifest.Stats?.ChunkCount})", "Sophon");
 
             var chunkManifest = await DownloadChunkManifestAsync(manifest.ManifestDownload, manifest.Manifest, ct);
-            if (chunkManifest == null) continue;
+            if (chunkManifest == null)
+                throw new IOException($"无法读取资源清单：{mf}，请重试。");
 
             Dictionary<string, SophonChunkFile> localFiles = new(StringComparer.OrdinalIgnoreCase);
             if (localBuild?.Manifests?.FirstOrDefault(x => x.MatchingField == mf) is SophonManifestInfo localManifest)
@@ -426,7 +473,8 @@ public static class HoYoPlayApiService
                 }
             }
 
-            string urlPrefix = manifest.ChunkDownload?.UrlPrefix?.TrimEnd('/') ?? "";
+            if (manifest.ChunkDownload == null)
+                throw new IOException($"资源清单缺少下载地址：{mf}");
 
             foreach (var file in chunkManifest.Chuncks)
             {
@@ -434,8 +482,7 @@ public static class HoYoPlayApiService
                 var fullPath = ResolveSafeChildPath(installPath, file.File);
                 if (fullPath == null)
                 {
-                    Logger.Warn($"Skipped unsafe manifest path: {file.File}", "Sophon");
-                    continue;
+                    throw new IOException($"资源清单包含无效路径：{file.File}");
                 }
 
                 var taskFile = new ChunkDownloadFile
@@ -463,7 +510,7 @@ public static class HoYoPlayApiService
                     var taskChunk = new ChunkInfo
                     {
                         Id = chunk.Id,
-                        Url = $"{urlPrefix}/{chunk.Id}",
+                        Url = manifest.ChunkDownload.BuildUrl(chunk.Id),
                         Offset = chunk.Offset,
                         CompressedSize = chunk.CompressedSize,
                         UncompressedSize = chunk.UncompressedSize,
@@ -488,6 +535,9 @@ public static class HoYoPlayApiService
             }
         }
 
+        if (plan.Files.Count == 0)
+            throw new IOException("资源清单为空，无法继续安装或校验。");
+
         plan.TotalBytes = plan.Files.Sum(f => f.Chunks.Sum(c => c.CompressedSize));
         plan.TotalUncompressedBytes = plan.Files.Sum(f => f.Size);
         plan.TotalFiles = plan.Files.Count;
@@ -499,9 +549,10 @@ public static class HoYoPlayApiService
 
     #endregion
 
-    private static string? ResolveSafeChildPath(string rootPath, string relativePath)
+    internal static string? ResolveSafeChildPath(string rootPath, string relativePath)
     {
-        if (string.IsNullOrWhiteSpace(rootPath) || string.IsNullOrWhiteSpace(relativePath) || Path.IsPathRooted(relativePath))
+        if (string.IsNullOrWhiteSpace(rootPath) || string.IsNullOrWhiteSpace(relativePath) || Path.IsPathRooted(relativePath)
+            || relativePath.IndexOfAny(new[] { ':', '\0', '*', '?', '"', '<', '>', '|' }) >= 0)
             return null;
 
         var root = Path.GetFullPath(rootPath);

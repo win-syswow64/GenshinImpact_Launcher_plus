@@ -21,6 +21,7 @@ namespace GenShin_Launcher_Plus.ViewModels
 
         private readonly List<ScreenshotItem> _allItems = new();
         private readonly object _loadLock = new();
+        private int _thumbnailGeneration;
         private int _loadedRangeStart = -1;
         private int _loadedRangeEnd = -1;
 
@@ -49,46 +50,34 @@ namespace GenShin_Launcher_Plus.ViewModels
 
         public int ItemCount => _allItems.Count;
 
-        public async Task LoadScreenshotsAsync(string screenshotPath)
+        public async Task LoadScreenshotsAsync(string screenshotPath, System.Threading.CancellationToken ct = default)
         {
             IsLoading = Visibility.Visible;
             IsEmpty = Visibility.Collapsed;
+            UnloadAll();
             Groups.Clear();
             _allItems.Clear();
-
-            await Task.Run(() =>
+            try
             {
-                if (!Directory.Exists(screenshotPath))
+                var items = await Task.Run(() =>
                 {
-                    IsEmpty = Visibility.Visible;
-                    return;
-                }
-
-                var files = Directory.EnumerateFiles(screenshotPath)
-                    .Where(f => SupportedExtensions.Contains(
-                        Path.GetExtension(f).ToLowerInvariant()))
-                    .ToList();
-
-                if (files.Count == 0)
-                {
-                    IsEmpty = Visibility.Visible;
-                    return;
-                }
-
-                var items = files
-                    .Select(f => new ScreenshotItem(f))
-                    .OrderByDescending(s => s.SaveTime)
-                    .ToList();
-
+                    ct.ThrowIfCancellationRequested();
+                    if (!Directory.Exists(screenshotPath)) return new List<ScreenshotItem>();
+                    return Directory.EnumerateFiles(screenshotPath)
+                        .Where(f => SupportedExtensions.Contains(Path.GetExtension(f).ToLowerInvariant()))
+                        .Select(f => { ct.ThrowIfCancellationRequested(); return new ScreenshotItem(f); })
+                        .OrderByDescending(s => s.SaveTime).ToList();
+                }, ct);
+                ct.ThrowIfCancellationRequested();
                 _allItems.AddRange(items);
-            });
-
-            if (_allItems.Count > 0)
-            {
                 RebuildGroups();
+                IsEmpty = items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+                OnPropertyChanged(nameof(ItemCount));
             }
-
-            IsLoading = Visibility.Collapsed;
+            finally
+            {
+                IsLoading = Visibility.Collapsed;
+            }
         }
 
         private void RebuildGroups()
@@ -137,12 +126,19 @@ namespace GenShin_Launcher_Plus.ViewModels
                 }
             }
 
-            // Load groups inside new range
+            // Capture the UI-owned collection before leaving the dispatcher.
+            var generation = _thumbnailGeneration;
+            var visibleItems = Groups.Skip(start).Take(Math.Max(0, end - start + 1))
+                .SelectMany(group => group.Items).ToArray();
             Task.Run(() =>
             {
-                for (int i = start; i <= end; i++)
+                foreach (var item in visibleItems)
                 {
-                    LoadGroup(i);
+                    lock (_loadLock)
+                    {
+                        if (generation != _thumbnailGeneration) return;
+                        item.LoadThumbnail(ThumbnailDecodeWidth);
+                    }
                 }
             });
         }
@@ -172,9 +168,11 @@ namespace GenShin_Launcher_Plus.ViewModels
 
         public void UnloadAll()
         {
-            foreach (var item in _allItems)
+            lock (_loadLock)
             {
-                item.UnloadThumbnail();
+                _thumbnailGeneration++;
+                foreach (var item in _allItems)
+                    item.UnloadThumbnail();
             }
             _loadedRangeStart = -1;
             _loadedRangeEnd = -1;
