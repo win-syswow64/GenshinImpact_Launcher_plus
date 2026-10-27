@@ -1,5 +1,7 @@
 ﻿using System;
 using System.IO;
+using System.Collections.Generic;
+using System.Linq;
 using System.Windows;
 using GenShin_Launcher_Plus.Models;
 
@@ -7,14 +9,23 @@ namespace GenShin_Launcher_Plus.Core
 {
     public class DataModel
     {
-        public DataModel()
+        public DataModel(string? settingsPath = null)
         {
-            parser = new(@"Config\Setting.ini");
+            _settingsPath = Path.GetFullPath(settingsPath ?? @"Config\Setting.ini");
+            parser = new(_settingsPath);
             // Migrate from old format if needed
             MigrateFromOldFormat();
         }
 
         IniParser parser { get; set; }
+        private readonly string _settingsPath;
+
+        internal void WriteInstallSnapshot(string destination)
+        {
+            // Settings are persisted by setters; workers read an immutable copy.
+            parser.SaveSettings();
+            File.Copy(_settingsPath, destination, true);
+        }
 
         private void MigrateFromOldFormat()
         {
@@ -145,13 +156,263 @@ namespace GenShin_Launcher_Plus.Core
 
         public string GetExactGamePath(string gameBiz)
         {
-            return parser.GetSetting(gameBiz, "GamePath", 0);
+            return parser.GetSetting(gameBiz, "GamePath", 0) ?? string.Empty;
         }
 
         public void SetGamePath(string gameBiz, string path)
         {
             parser.AddSetting(gameBiz, "GamePath", path ?? string.Empty);
             parser.SaveSettings();
+        }
+
+        // === B1 download/install policy ===
+        // These values intentionally live next to the per-GameBiz path.  A
+        // server switch must not silently inherit another server's language
+        // or download-mode choice.
+        public string GetDownloadMode(string gameBiz)
+        {
+            var value = parser.GetSetting(gameBiz, "DownloadMode", 0);
+            return string.IsNullOrWhiteSpace(value) ? "Auto" : value.Trim();
+        }
+
+        public void SetDownloadMode(string gameBiz, string value)
+        {
+            parser.AddSetting(gameBiz, "DownloadMode", string.IsNullOrWhiteSpace(value) ? "Auto" : value.Trim());
+            parser.SaveSettings();
+        }
+
+        public IReadOnlyList<string> GetSelectedAudioLanguages(string gameBiz)
+        {
+            var value = parser.GetSetting(gameBiz, "AudioLanguages", 0) ?? "";
+            return value.Split(new[] { '|', ',', ';' }, StringSplitOptions.RemoveEmptyEntries)
+                .Select(x => x.Trim())
+                .Where(x => x.Length > 0)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderBy(x => x, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+        }
+
+        public bool HasSelectedAudioLanguages(string gameBiz)
+            => parser.GetSetting(gameBiz, "AudioLanguages", 0) != null;
+
+        public void SetSelectedAudioLanguages(string gameBiz, IEnumerable<string> languages)
+        {
+            var value = string.Join('|', languages.Where(x => !string.IsNullOrWhiteSpace(x))
+                .Select(x => x.Trim())
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderBy(x => x, StringComparer.OrdinalIgnoreCase));
+            parser.AddSetting(gameBiz, "AudioLanguages", value);
+            parser.SaveSettings();
+        }
+
+        public bool EnableHardLinkReuse
+        {
+            get
+            {
+                var value = parser.GetSetting("setup", "EnableHardLinkReuse", 0);
+                return !bool.TryParse(value, out var enabled) || enabled;
+            }
+            set
+            {
+                parser.AddSetting("setup", "EnableHardLinkReuse", value.ToString());
+                parser.SaveSettings();
+            }
+        }
+
+        public long DownloadRateLimitBytesPerSecond
+        {
+            get
+            {
+                var value = parser.GetSetting("setup", "DownloadRateLimitBytesPerSecond", 0);
+                return long.TryParse(value, out var limit) && limit > 0 ? limit : 0;
+            }
+            set
+            {
+                parser.AddSetting("setup", "DownloadRateLimitBytesPerSecond", Math.Max(0, value).ToString());
+                parser.SaveSettings();
+            }
+        }
+
+        public bool EnableResourceBlacklist
+        {
+            get
+            {
+                var value = parser.GetSetting("setup", "EnableResourceBlacklist", 0);
+                return bool.TryParse(value, out var enabled) && enabled;
+            }
+            set
+            {
+                parser.AddSetting("setup", "EnableResourceBlacklist", value.ToString());
+                parser.SaveSettings();
+            }
+        }
+
+        public string ResourceBlacklistPath
+        {
+            get => parser.GetSetting("setup", "ResourceBlacklistPath", 0) ?? "";
+            set
+            {
+                parser.AddSetting("setup", "ResourceBlacklistPath", value ?? "");
+                parser.SaveSettings();
+            }
+        }
+
+        // === B2 launch settings ===
+        // Launch settings are scoped to GameBiz.  A global launch argument or
+        // third-party tool would otherwise leak from the active CN client to
+        // the global/Bilibili client when the selector changes.
+        public string GetLaunchArguments(string gameBiz)
+            => parser.GetSetting(gameBiz, "LaunchArguments", 0) ?? "";
+
+        public void SetLaunchArguments(string gameBiz, string value)
+        {
+            parser.AddSetting(gameBiz, "LaunchArguments", value ?? "");
+            parser.SaveSettings();
+        }
+
+        // === B2 launcher presentation settings ===
+        // These flags are scoped to GameBiz so a server switch does not carry
+        // notification preferences from another client.
+        public bool GetShowGameAnnouncement(string gameBiz)
+        {
+            var value = parser.GetSetting(gameBiz, "ShowGameAnnouncement", 0);
+            return !bool.TryParse(value, out var enabled) || enabled;
+        }
+
+        public void SetShowGameAnnouncement(string gameBiz, bool value)
+        {
+            parser.AddSetting(gameBiz, "ShowGameAnnouncement", value.ToString());
+            parser.SaveSettings();
+        }
+
+        public bool GetDisableGameNoticeRedHot(string gameBiz)
+            => bool.TryParse(parser.GetSetting(gameBiz, "DisableGameNoticeRedHot", 0), out var disabled) && disabled;
+
+        public void SetDisableGameNoticeRedHot(string gameBiz, bool value)
+        {
+            parser.AddSetting(gameBiz, "DisableGameNoticeRedHot", value.ToString());
+            parser.SaveSettings();
+        }
+
+        public string GetThirdPartyToolPath(string gameBiz)
+            => parser.GetSetting(gameBiz, "ThirdPartyToolPath", 0) ?? "";
+
+        public void SetThirdPartyToolPath(string gameBiz, string value)
+        {
+            parser.AddSetting(gameBiz, "ThirdPartyToolPath", value ?? "");
+            parser.SaveSettings();
+        }
+
+        public bool GetUseThirdPartyTool(string gameBiz)
+            => bool.TryParse(parser.GetSetting(gameBiz, "UseThirdPartyTool", 0), out var enabled) && enabled;
+
+        public void SetUseThirdPartyTool(string gameBiz, bool value)
+        {
+            parser.AddSetting(gameBiz, "UseThirdPartyTool", value.ToString());
+            parser.SaveSettings();
+        }
+
+        public bool GetStartGameWithCommandShell(string gameBiz)
+            => bool.TryParse(parser.GetSetting(gameBiz, "StartGameWithCommandShell", 0), out var enabled) && enabled;
+
+        public void SetStartGameWithCommandShell(string gameBiz, bool value)
+        {
+            parser.AddSetting(gameBiz, "StartGameWithCommandShell", value.ToString());
+            parser.SaveSettings();
+        }
+
+        public bool GetEnableDX12(string gameBiz)
+            => bool.TryParse(parser.GetSetting(gameBiz, "EnableDX12", 0), out var enabled) && enabled;
+
+        public void SetEnableDX12(string gameBiz, bool value)
+        {
+            parser.AddSetting(gameBiz, "EnableDX12", value.ToString());
+            parser.SaveSettings();
+        }
+
+        public bool GetEnableGenshinHDR(string gameBiz)
+            => bool.TryParse(parser.GetSetting(gameBiz, "EnableGenshinHDR", 0), out var enabled) && enabled;
+        public void SetEnableGenshinHDR(string gameBiz, bool value)
+        {
+            parser.AddSetting(gameBiz, "EnableGenshinHDR", value.ToString());
+            parser.SaveSettings();
+        }
+
+        public bool GetBackgroundTasksAutoOpen()
+            => bool.TryParse(parser.GetSetting("setup", "BackgroundTasksAutoOpen", 0), out var enabled) && enabled;
+
+        public void SetBackgroundTasksAutoOpen(bool value)
+        {
+            parser.AddSetting("setup", "BackgroundTasksAutoOpen", value.ToString());
+            parser.SaveSettings();
+        }
+
+        // === B6 runtime tools: hotkeys and gamepad ===
+        // Global shortcuts and controller input are machine-wide, so they are
+        // stored once instead of per GameBiz.  A missing value means "use the
+        // service default"; "0" means the user disabled that shortcut.
+        public string GetHotkey(string name)
+            => parser.GetSetting("setup", name, 0) ?? "";
+
+        public void SetHotkey(string name, string value)
+        {
+            parser.AddSetting("setup", name, value ?? "");
+            parser.SaveSettings();
+        }
+
+        public bool EnableGamepadNavigation
+        {
+            get
+            {
+                var value = parser.GetSetting("setup", "EnableGamepadNavigation", 2);
+                return value == null || !bool.TryParse(value, out var enabled) || enabled;
+            }
+            set
+            {
+                parser.AddSetting("setup", "EnableGamepadNavigation", value.ToString());
+                parser.SaveSettings();
+            }
+        }
+
+        public bool EnableGamepadSimulateInput
+        {
+            get => bool.TryParse(parser.GetSetting("setup", "EnableGamepadSimulateInput", 0), out var enabled) && enabled;
+            set
+            {
+                parser.AddSetting("setup", "EnableGamepadSimulateInput", value.ToString());
+                parser.SaveSettings();
+            }
+        }
+
+        // === B7 application lifecycle ===
+        // Close behaviour and tray visibility belong to the application, not to a
+        // game server, so they live in the shared setup section.
+        public int CloseBehaviorSetting
+        {
+            get
+            {
+                var value = parser.GetSetting("setup", "CloseBehavior", 2);
+                return int.TryParse(value, out var parsed) && parsed is >= 0 and <= 2 ? parsed : 0;
+            }
+            set
+            {
+                parser.AddSetting("setup", "CloseBehavior", Math.Clamp(value, 0, 2).ToString());
+                parser.SaveSettings();
+            }
+        }
+
+        public bool ShowTrayIcon
+        {
+            get
+            {
+                var value = parser.GetSetting("setup", "ShowTrayIcon", 2);
+                return value == null || !bool.TryParse(value, out var enabled) || enabled;
+            }
+            set
+            {
+                parser.AddSetting("setup", "ShowTrayIcon", value.ToString());
+                parser.SaveSettings();
+            }
         }
 
         // === Background ===
@@ -163,19 +424,21 @@ namespace GenShin_Launcher_Plus.Core
         }
 
         // === Resolution ===
-        private string _Width;
         public string Width
         {
-            get { _Width = parser.GetSetting("setup", "Width", 1); return _Width; }
-            set { _Width = value; parser.AddSetting("setup", "Width", Convert.ToString(_Width)); }
+            get => GetLaunchWidth(ActiveGameBiz);
+            set => parser.AddSetting(ActiveGameBiz, "LaunchWidth", value);
         }
 
-        private string _Height;
         public string Height
         {
-            get { _Height = parser.GetSetting("setup", "Height"); return _Height; }
-            set { _Height = value; parser.AddSetting("setup", "Height", Convert.ToString(_Height)); }
+            get => GetLaunchHeight(ActiveGameBiz);
+            set => parser.AddSetting(ActiveGameBiz, "LaunchHeight", value);
         }
+        public string GetLaunchWidth(string gameBiz) => int.TryParse(parser.GetSetting(gameBiz, "LaunchWidth", 0) ?? parser.GetSetting("setup", "Width", 0), out int value) && value is >= 320 and <= 16384 ? value.ToString() : "1600";
+        public string GetLaunchHeight(string gameBiz) => int.TryParse(parser.GetSetting(gameBiz, "LaunchHeight", 0) ?? parser.GetSetting("setup", "Height", 0), out int value) && value is >= 200 and <= 8640 ? value.ToString() : "900";
+        public ushort GetLaunchFullscreen(string gameBiz) => ushort.TryParse(parser.GetSetting(gameBiz, "LaunchFullscreen", 0) ?? parser.GetSetting("setup", "FullSize", 1), out var value) && value <= 1 ? value : (ushort)0;
+        public bool GetLaunchBorderless(string gameBiz) => bool.TryParse(parser.GetSetting(gameBiz, "LaunchBorderless", 0) ?? parser.GetSetting("setup", "isPopup", 2), out var value) && value;
 
         private double _MainWidth;
         public double MainWidth
@@ -229,11 +492,10 @@ namespace GenShin_Launcher_Plus.Core
             }
         }
 
-        private bool _IsPopup;
         public bool IsPopup
         {
-            get { _IsPopup = Convert.ToBoolean(parser.GetSetting("setup", "isPopup", 2)); return _IsPopup; }
-            set { _IsPopup = value; parser.AddSetting("setup", "isPopup", Convert.ToString(_IsPopup)); }
+            get => GetLaunchBorderless(ActiveGameBiz);
+            set => parser.AddSetting(ActiveGameBiz, "LaunchBorderless", value.ToString());
         }
 
         private bool _IsWebBg;
@@ -250,11 +512,10 @@ namespace GenShin_Launcher_Plus.Core
             set { _IsLocalDailyImage = value; parser.AddSetting("setup", "IsLocalDailyImage", Convert.ToString(_IsLocalDailyImage)); }
         }
 
-        private ushort _FullSize;
         public ushort FullSize
         {
-            get { _FullSize = Convert.ToUInt16(parser.GetSetting("setup", "FullSize", 1)); return _FullSize; }
-            set { _FullSize = value; parser.AddSetting("setup", "FullSize", Convert.ToString(_FullSize)); }
+            get => GetLaunchFullscreen(ActiveGameBiz);
+            set => parser.AddSetting(ActiveGameBiz, "LaunchFullscreen", value.ToString());
         }
 
         private bool _IsUnFPS;
@@ -309,7 +570,7 @@ namespace GenShin_Launcher_Plus.Core
         private string _AccentColor;
         public string AccentColor
         {
-            get { _AccentColor = parser.GetSetting("setup", "AccentColor", 0); if (string.IsNullOrEmpty(_AccentColor)) _AccentColor = "#FF69B4"; return _AccentColor; }
+            get { _AccentColor = parser.GetSetting("setup", "AccentColor", 0); if (string.IsNullOrEmpty(_AccentColor)) _AccentColor = "#60CDFF"; return _AccentColor; }
             set { _AccentColor = value; parser.AddSetting("setup", "AccentColor", _AccentColor); }
         }
 

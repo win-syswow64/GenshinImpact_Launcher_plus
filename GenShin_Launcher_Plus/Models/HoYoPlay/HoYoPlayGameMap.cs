@@ -41,6 +41,10 @@ public static class HoYoPlayGameMap
 
         ["honkai3_cn"] = new("honkai3_cn", "bh3_cn", "osvnlOc0S8", ChinaOfficialLauncherId, 1, 1),
         ["honkai3_global"] = new("honkai3_global", "bh3_global", "5TIVvvcwtM", GlobalOfficialLauncherId, 1, 1),
+        ["honkai3_os"] = new("honkai3_os", "bh3_global", "bxPTXSET5t", GlobalOfficialLauncherId, 1, 1),
+        ["honkai3_jp"] = new("honkai3_jp", "bh3_global", "g0mMIvshDb", GlobalOfficialLauncherId, 1, 1),
+        ["honkai3_kr"] = new("honkai3_kr", "bh3_global", "uxB4MC7nzC", GlobalOfficialLauncherId, 1, 1),
+        ["honkai3_asia"] = new("honkai3_asia", "bh3_global", "wkE5P5WsIf", GlobalOfficialLauncherId, 1, 1),
     };
 
     private static readonly Dictionary<string, string> HoYoPlayBizToAppBiz = new(StringComparer.OrdinalIgnoreCase)
@@ -75,13 +79,13 @@ public static class HoYoPlayGameMap
     /// channel. Unlike launcher artwork, game packages are server-specific.
     /// </summary>
     public static string GetApiBaseUrl(string gameBiz) =>
-        new GameBiz(ToAppBiz(gameBiz)).IsGlobalServer()
+        IsGlobalChannel(gameBiz)
             ? "https://sg-hyp-api.hoyoverse.com/hyp/hyp-connect/api/"
             : "https://hyp-api.mihoyo.com/hyp/hyp-connect/api/";
 
     /// <summary>Select the Sophon downloader API from the game channel.</summary>
     public static string GetSophonBaseUrl(string gameBiz) =>
-        new GameBiz(ToAppBiz(gameBiz)).IsGlobalServer()
+        IsGlobalChannel(gameBiz)
             ? "https://sg-downloader-api.hoyoverse.com/downloader/sophon_chunk/api/"
             : "https://downloader-api.mihoyo.com/downloader/sophon_chunk/api/";
 
@@ -121,6 +125,12 @@ public static class HoYoPlayGameMap
     }
 
     public static bool IsKnown(string gameBiz) => TryGetEntry(gameBiz, out _);
+
+    public static bool IsGlobalChannel(string gameBiz)
+    {
+        if (!TryGetEntry(gameBiz, out var entry)) return new GameBiz(gameBiz).IsGlobalServer();
+        return new GameBiz(entry.AppBiz).IsGlobalServer() || entry.HoYoPlayBiz.Equals("bh3_global", StringComparison.OrdinalIgnoreCase);
+    }
 
     private static bool TryGetEntry(string gameBiz, out GameMapEntry entry)
     {

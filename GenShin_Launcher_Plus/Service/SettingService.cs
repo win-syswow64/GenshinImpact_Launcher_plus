@@ -12,9 +12,9 @@ namespace GenShin_Launcher_Plus.Service
     {
         public void Initialize(SettingsPageViewModel vm)
         {
-            vm.Width = App.Current.DataModel.Width ?? "1600";
-            vm.Height = App.Current.DataModel.Height ?? "900";
-            vm.GamePath = App.Current.DataModel.GamePath;
+            vm.Width = int.TryParse(App.Current.DataModel.Width, out int width) && width is >= 320 and <= 16384 ? width.ToString() : "1600";
+            vm.Height = int.TryParse(App.Current.DataModel.Height, out int height) && height is >= 200 and <= 8640 ? height.ToString() : "900";
+            vm.GamePath = App.Current.DataModel.GetExactGamePath(App.Current.DataModel.ActiveGameBiz);
             vm.SwitchUser = App.Current.DataModel.SwitchUser;
             vm.IsPopup = App.Current.DataModel.IsPopup;
             vm.FullSize = App.Current.DataModel.FullSize;
@@ -66,6 +66,7 @@ namespace GenShin_Launcher_Plus.Service
             {
                 if (sizeName == dsm.SizeName)
                 {
+                    if (dsm.IsNull) return;
                     vm.Height = dsm.Height;
                     vm.Width = dsm.Width;
                     return;

@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="原神启动器 Plus 当前源码的自动回归、WPF 界面与官方资源样本测试结果，包含复查方法和未覆盖范围。"><title>测试说明 · 原启 Plus</title><link rel="icon" href="assets/mark.svg" type="image/svg+xml"><link rel="stylesheet" href="styles.css"></head>
+<body><a class="skip-link" href="#main">跳到正文</a><header class="header"><a class="brand" href="index.html"><img src="assets/mark.svg" width="34" height="34" alt=""><span>原启<span class="brand-plus">PLUS</span></span></a><a class="text-link" href="index.html#quality">← 返回项目网站</a></header>
+<main id="main" class="section-wrap report-main"><span class="eyebrow">VERIFICATION / 2026-10-02</span><h1>本轮测试，覆盖了什么？</h1><p>本报告针对当前工作区源码，包含尚未提交的开发变更，不代表 GitHub 已发布版本的测试认证。测试使用隔离目录和示例数据，未执行真实游戏安装、账号切换或登录操作。</p>
+<table><thead><tr><th scope="col">检查范围</th><th scope="col">结果</th><th scope="col">实际覆盖</th></tr></thead><tbody><tr><th scope="row">Release 构建</th><td>通过</td><td>应用与测试项目均 0 警告、0 错误</td></tr><tr><th scope="row">自动回归</th><td>649 / 649</td><td>资源校验、安装协调、归档、下载与服务逻辑</td></tr><tr><th scope="row">WPF 运行时界面</th><td>75 / 75</td><td>36 个路由在 980×620、1280×800 检查，另含启动、工具入口、搜索与按钮导航</td></tr><tr><th scope="row">官方资源样本</th><td>75 / 75</td><td>15 个游戏 / 区服组合，每组 5 个阶段</td></tr></tbody></table>
+<h2>下载、校验与续传</h2><p>每个组合实际获取官方元数据和清单，下载完整小文件并校验 MD5，再损坏隔离样本验证修复。续传测试主动中断网络读取，确认保留部分文件、发出 HTTP Range 请求并校验最终文件。每个清单最多 32 MiB，选取文件最多 2 MiB，不安装或运行下载的游戏文件。</p><p>覆盖原神、星穹铁道、绝区零的 cn / global / bilibili，以及崩坏3的 cn / global / os / jp / kr / asia。首次在受限网络环境下请求失败，允许测试进程访问网络后重新执行，75 项均通过。</p>
+<h2>界面检查的边界</h2><p>界面测试创建真实 WPF 页面及生产构造函数，在两种窗口尺寸检查布局与绑定错误，并操作功能搜索和导航按钮。它不能证明所有按钮副作用、DPI 组合、显示器组合、外设与游戏浮层都已正确运行。</p>
+<h2>项目网站验收</h2><p>本网站另通过 22 项 Edge 浏览器检查：320–1440 像素布局、图片加载、三种预览切换、键盘操作、弹窗关闭与焦点恢复、手机导航、FAQ、剪贴板成功与拒绝反馈、子路径部署及无 JavaScript 时的基础浏览。首页与报告页的 WCAG 2.1 AA 自动检查未发现违规；自动检查不代替完整人工无障碍审核。</p>
+<h2>仍需要真实环境验证</h2><ul><li>完整游戏下载、安装、大版本更新与启动进入游戏。</li><li>真实账号切换后进入游戏、游戏运行中依赖外设的操作。</li><li>抽卡授权过期后的真实记录同步，以及所有社区战绩与便笺接口。</li><li>x86 / ARM64 运行、全部 DPI / 多显示器组合、长时间运行稳定性。</li></ul>
+<h2>复查方法</h2><p>在 Windows 开发环境中，从仓库根目录执行：</p><pre tabindex="0" aria-label="测试命令，可横向滚动"><code>.\Tests\Verify.ps1
+
+# 以下真实环境检查应在独立的二进制副本目录运行
+dotnet GenshinLauncherPlus.SmokeTests.dll --ui-runtime ..\runtime-ui
+dotnet GenshinLauncherPlus.SmokeTests.dll --live-download ..\download</code></pre><p>原始日志与界面截图保留在本机忽略提交的 artifacts/deep-test-20261002/ 及 artifacts/deep-test-20261002.log。公开结果仅包含汇总和测试阶段，不分发用户配置或授权信息。</p><a class="text-link" href="assets/verification.json">查看机器可读的测试汇总 ↗</a><br><a class="text-link" href="index.html">← 返回原启 Plus 首页</a></main><footer class="section-wrap footer"><p>原启 Plus · 社区开源项目</p><a class="text-link" href="https://github.com/win-syswow64/GenshinImpact_Launcher_plus" target="_blank" rel="noopener noreferrer">查看源码 ↗</a></footer></body></html>

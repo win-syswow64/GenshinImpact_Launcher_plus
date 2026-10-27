@@ -2,12 +2,15 @@
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using GenShin_Launcher_Plus.Core;
 using GenShin_Launcher_Plus.Helper;
 using GenShin_Launcher_Plus.Models;
+using GenShin_Launcher_Plus.Models.HoYoPlay;
 using GenShin_Launcher_Plus.Service.IService;
+using GenShin_Launcher_Plus.Service.Community;
 
 namespace GenShin_Launcher_Plus.Service
 {
@@ -15,22 +18,37 @@ namespace GenShin_Launcher_Plus.Service
     {
         private readonly ILauncherSession _session;
         private readonly IUserDataService _userDataService;
+        private readonly GameAuthTicketService? _gameAuthTicketService;
+        private readonly Runtime.RunningGameService? _runningGames;
+        private readonly GameAuthCredentialStore? _gameAuthCredentialStore;
 
-        public LaunchService(ILauncherSession session, IUserDataService userDataService)
+        public LaunchService(
+            ILauncherSession session,
+            IUserDataService userDataService,
+            GameAuthTicketService? gameAuthTicketService = null,
+            Runtime.RunningGameService? runningGames = null,
+            GameAuthCredentialStore? gameAuthCredentialStore = null)
         {
             _session = session;
             _userDataService = userDataService;
+            _gameAuthTicketService = gameAuthTicketService;
+            _runningGames = runningGames;
+            _gameAuthCredentialStore = gameAuthCredentialStore;
         }
 
         public async Task RunGameAsync()
+        {
+            await StartGameAsync().ConfigureAwait(false);
+        }
+
+        public async Task<GameLaunchResult> StartGameAsync(CancellationToken ct = default)
         {
             var biz = _session.Data.ActiveBiz;
             var profile = _session.Data.ActiveGame;
             if (profile == null)
             {
                 Logger.Error("ActiveGame is null for {biz}", "Launch");
-                DialogHelper.ShowWarning(_session.Language!.PathErrorMessageStr, _session.Language.Error);
-                return;
+                return ShowLaunchFailure(GameLaunchStatus.InvalidConfiguration, _session.Language?.PathErrorMessageStr ?? "游戏配置不存在。");
             }
             // Do not launch through the legacy per-game fallback: it may be
             // another server's client after the user switches GameBiz.
@@ -38,74 +56,80 @@ namespace GenShin_Launcher_Plus.Service
             if (string.IsNullOrWhiteSpace(gamePath))
             {
                 Logger.Warn($"No exact install path configured for {biz}", "Launch");
-                DialogHelper.ShowWarning(_session.Language!.PathErrorMessageStr, _session.Language.Error);
-                return;
+                return ShowLaunchFailure(GameLaunchStatus.NotInstalled, _session.Language?.PathErrorMessageStr ?? "请先设置游戏目录。");
             }
 
-            string exeName = profile.GetExeName(biz);
-            string gameMain = Path.Combine(gamePath, exeName);
-
-            if (!File.Exists(gameMain))
+            if (biz.Game == "genshin")
             {
-                Logger.Warn($"Game executable not found: {gameMain}", "Launch");
-                DialogHelper.ShowWarning(_session.Language!.PathErrorMessageStr, _session.Language.Error);
-                return;
+                var settingsService = new GameSettingsService();
+                if (!settingsService.TryWriteGenshinHdrEnabled(
+                        biz,
+                        _session.Data.GetEnableGenshinHDR(biz.Value),
+                        out var hdrError))
+                    Logger.Warn(hdrError ?? "Unable to apply Genshin HDR switch.", "Launch");
             }
 
             // Apply server config before launching (Starward-style)
             var configService = new GameConfigService(profile, biz, gamePath);
-            if (!await configService.ApplyServerConfigAsync())
+            if (!await configService.ApplyServerConfigAsync(ct))
             {
-                DialogHelper.ShowWarning("Bilibili 登录 SDK 下载失败，请检查网络后重试。", _session.Language!.Error);
-                return;
+                return ShowLaunchFailure(GameLaunchStatus.Failed, "Bilibili 登录 SDK 下载失败，请检查网络后重试。");
             }
 
-            string arg = new CommandLineBuilder()
-                .AppendIf("-popupwindow", _session.Data.IsPopup)
-                .Append("-screen-fullscreen", _session.Data.FullSize)
-                .Append("-screen-height", _session.Data.Height)
-                .Append("-screen-width", _session.Data.Width)
-                .ToString();
+            GameDXConfig? dxConfig = null;
+            if (_session.Data.GetEnableDX12(biz.Value))
+                dxConfig = await HoYoPlayApiService.GetDXConfigAsync(biz.Value, ct: ct).ConfigureAwait(false);
 
-            Logger.Info($"Starting game: {gameMain} ({biz}) with args: {arg}", "Launch");
-            Application.Current.MainWindow.WindowState = WindowState.Minimized;
+            var launcher = new GameLaunchService(_session, _runningGames);
+            var loginTicket = await GetLoginTicketAsync(biz, ct).ConfigureAwait(false);
+            var request = launcher.BuildRequest(biz, gamePath, dxConfig, out var buildError, loginTicket);
+            if (request == null)
+                return ShowLaunchFailure(GameLaunchStatus.InvalidConfiguration, buildError ?? "启动参数无效。");
 
-            using var process = new Process
+            var result = await launcher.StartAsync(request, ct).ConfigureAwait(false);
+            if (!result.IsSuccess)
+                return ShowLaunchFailure(result.Status, result.ErrorMessage ?? "游戏启动失败。");
+            return result;
+        }
+
+        private async Task<string?> GetLoginTicketAsync(GameBiz biz, CancellationToken ct)
+        {
+            if (_gameAuthTicketService is null) return null;
+
+            DateTimeOffset now = DateTimeOffset.UtcNow;
+            string? current = _gameAuthTicketService.TryGetLaunchArgument(biz.Value, now);
+            if (current is not null) return current;
+
+            if (!biz.IsChinaServer() || _gameAuthCredentialStore?.TryGet(out var credential) != true)
+                return null;
+
+            try
             {
-                StartInfo = new ProcessStartInfo
-                {
-                    FileName = gameMain,
-                    Verb = "runas",
-                    UseShellExecute = true,
-                    WorkingDirectory = gamePath,
-                    Arguments = arg,
-                }
-            };
-
-            bool started = process.Start();
-
-            if (started)
+                await _gameAuthTicketService.CreateAsync(new GameBizParts(biz.Value), credential, ct).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
             {
-                try { Library.PlayTimeService.StartTracker(biz, process); }
-                catch (Exception ex) { Logger.Warn($"Unable to start playtime tracker: {ex.GetType().Name}", "Launch"); }
+                Logger.Warn("Stored game-login credential verification was cancelled.", "Launch");
+            }
+            catch (Exception ex)
+            {
+                // Never include the server response or credential-bearing request
+                // data in launcher logs. Launch can still proceed without a ticket.
+                Logger.Warn($"Stored game-login credential verification failed ({ex.GetType().Name}).", "Launch");
             }
 
-            if (started && _session.Data.IsRunThenClose)
-            {
-                Logger.Info("Game started, exiting launcher (run-then-close)", "Launch");
-                Environment.Exit(0);
-            }
-            else if (started)
-            {
-                Logger.Debug("Waiting for game process to exit", "Launch");
-                await process.WaitForExitAsync();
-                Logger.Info("Game process exited", "Launch");
-                Application.Current.MainWindow.WindowState = WindowState.Normal;
-            }
-            else
-            {
-                Logger.Error($"Failed to start game process: {gameMain}", "Launch");
-            }
+            return _gameAuthTicketService.TryGetLaunchArgument(biz.Value, DateTimeOffset.UtcNow);
+        }
+
+        public bool IsGameRunning()
+            => GameLaunchService.IsGameRunning(_session.Data.ActiveBiz, _session.Data.GetExactGamePath(_session.Data.ActiveGameBiz));
+
+        private GameLaunchResult ShowLaunchFailure(GameLaunchStatus status, string message)
+        {
+            Logger.Warn($"Game launch result={status}: {message}", "Launch");
+            if (Application.Current?.Dispatcher is { HasShutdownStarted: false })
+                Application.Current.Dispatcher.Invoke(() => DialogHelper.ShowWarning(message, _session.Language?.Error ?? "错误"));
+            return GameLaunchResult.Failure(status, message);
         }
 
         public void ReadUserList()

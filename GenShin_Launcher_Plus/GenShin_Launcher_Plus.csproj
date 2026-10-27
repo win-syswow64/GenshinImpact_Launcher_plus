@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
@@ -11,14 +11,28 @@
     <ApplicationIcon>ICON.ico</ApplicationIcon>
     <IsPublishable>True</IsPublishable>
     <Platforms>AnyCPU;x64</Platforms>
+    <!-- Promised release targets. Only win-x64 has build and run evidence; the other
+         two stay declared until they are actually built and started on that platform. -->
+    <RuntimeIdentifiers>win-x64;win-x86;win-arm64</RuntimeIdentifiers>
     <DebugType>embedded</DebugType>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <Authors>Catboss</Authors>
     <Product>原神启动器Plus</Product>
-    <!-- Keep verification/build output inside this project from being globbed as source. -->
-    <DefaultItemExcludes>$(DefaultItemExcludes);artifacts/**</DefaultItemExcludes>
+    <!-- Keep generated output from being globbed as source, including when a
+         verifier redirects BaseIntermediateOutputPath to a temp directory. -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);obj/**;bin/**;artifacts/**</DefaultItemExcludes>
   </PropertyGroup>
+
+  <!-- Opt-in test packages; ordinary Release builds keep version checks and log thresholds. -->
+  <PropertyGroup Condition="'$(TestBuild)' == 'true'">
+    <DefineConstants>$(DefineConstants);GLP_TEST_BUILD</DefineConstants>
+    <InformationalVersion>$(Version)-test</InformationalVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Update="THIRD-PARTY-NOTICES.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
 
   <ItemGroup>
     <None Remove="Images\AboutButton.png" />
@@ -45,9 +59,11 @@
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.0.0-preview3" />
     <PackageReference Include="Google.Protobuf" Version="3.29.3" />
     <PackageReference Include="Newtonsoft.Json" Version="13.0.1" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2903.40" />
     <PackageReference Include="SkiaSharp" Version="2.88.9" />
     <PackageReference Include="LibVLCSharp.WPF" Version="3.8.5" />
     <PackageReference Include="VideoLAN.LibVLC.Windows" Version="3.0.20" />
+    <PackageReference Include="SharpCompress" Version="0.50.4" />
     <PackageReference Include="ZstdSharp.Port" Version="0.8.8" />
   </ItemGroup>
 
@@ -110,8 +126,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Page Remove="Themes\WinUI3Theme.xaml" />
-    <Resource Include="Themes\WinUI3Theme.xaml">
+    <Page Remove="Themes\StarwardTheme.xaml" />
+    <Resource Include="Themes\StarwardTheme.xaml">
       <Generator>MSBuild:Compile</Generator>
     </Resource>
   </ItemGroup>

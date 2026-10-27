@@ -11,7 +11,22 @@ namespace GenShin_Launcher_Plus.Models
     {
         public string FilePath { get; }
         public string FileName { get; }
+        public string FolderPath { get; }
+        public string FolderName { get; }
         public DateTime SaveTime { get; }
+        public long FileSize { get; }
+
+        private bool _isSelected;
+        public bool IsSelected
+        {
+            get => _isSelected;
+            set
+            {
+                if (_isSelected == value) return;
+                _isSelected = value;
+                OnPropertyChanged();
+            }
+        }
 
         private BitmapImage? _thumbnail;
         public BitmapImage? Thumbnail
@@ -33,8 +48,24 @@ namespace GenShin_Launcher_Plus.Models
         {
             FilePath = filePath;
             FileName = Path.GetFileName(filePath);
-            SaveTime = File.GetLastWriteTime(filePath);
+            FolderPath = Path.GetDirectoryName(filePath) ?? string.Empty;
+            FolderName = Path.GetFileName(FolderPath);
+            try
+            {
+                var info = new FileInfo(filePath);
+                SaveTime = info.LastWriteTime;
+                FileSize = info.Exists ? info.Length : 0;
+            }
+            catch
+            {
+                SaveTime = DateTime.MinValue;
+                FileSize = 0;
+            }
         }
+
+        public string FileSizeText => FileSize < 1024 * 1024
+            ? $"{FileSize / 1024d:0.0} KB"
+            : $"{FileSize / 1024d / 1024d:0.0} MB";
 
         public void LoadThumbnail(int decodeWidth)
         {

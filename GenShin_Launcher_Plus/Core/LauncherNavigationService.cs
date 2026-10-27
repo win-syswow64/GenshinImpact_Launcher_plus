@@ -14,12 +14,16 @@ namespace GenShin_Launcher_Plus.Core
         string CurrentSection { get; }
         void NavigateHome();
         void NavigateGameSettings();
+        void OpenGameSettingsDialog();
         void NavigateProgramSettings();
         void NavigateUsers();
         void NavigateScreenshots();
+        void NavigateCapture();
         void NavigateLibrary();
         void NavigateFeatures(string area);
         void OpenFeature(string destination);
+        /// <summary>Opens the inert UI mock for a planned feature (no behaviour attached).</summary>
+        void OpenFeaturePreview(string featureId);
     }
 
     public sealed class LauncherNavigationService : ObservableObject, ILauncherNavigationService
@@ -41,11 +45,49 @@ namespace GenShin_Launcher_Plus.Core
         }
         public void NavigateHome() => Show(new HomePage(), "home");
         public void NavigateGameSettings() => Show(new SettingPage(), "game-settings");
+        public void OpenGameSettingsDialog()
+        {
+            var dialog = new GameSettingsWindow();
+            System.Windows.Window? owner = null;
+            foreach (System.Windows.Window window in System.Windows.Application.Current.Windows)
+            {
+                if (window is global::GenShin_Launcher_Plus.MainWindow mainWindow)
+                {
+                    owner = mainWindow;
+                    break;
+                }
+            }
+
+            if (owner is not null)
+            {
+                dialog.Owner = owner;
+                dialog.WindowStartupLocation = System.Windows.WindowStartupLocation.CenterOwner;
+                dialog.ShowDialog();
+            }
+            else
+            {
+                dialog.Show();
+            }
+        }
         public void NavigateProgramSettings() => Show(new SettingPage(3), "app-settings");
         public void NavigateUsers() => Show(new UsersPage(), "accounts");
         public void NavigateScreenshots() => Show(new ScreenshotsPage(), "screenshots");
-        public void NavigateLibrary() => Show(new LibraryPage(), "library");
-        public void NavigateFeatures(string area) => Show(new FeatureHubPage(area, OpenFeature), area == "records" ? "records" : "tools");
+        public void NavigateCapture() => Show(new ScreenshotToolsPage(), "capture");
+        public void NavigateLibrary() => Show(new GachaPlusPage(), "library");
+        public void NavigateFeatures(string area)
+        {
+            _featureArea = "records";
+            Show(new CommunityRecordsPage("records"), "records");
+        }
+
+        private string _featureArea = "tools";
+
+        public void OpenFeaturePreview(string featureId)
+        {
+            // Planned features have no destination and no service: only the designed
+            // screen is shown, inside the same navigation section as the directory.
+            Show(new FeaturePreviewPage(featureId, () => NavigateFeatures(_featureArea)), _featureArea);
+        }
         public void OpenFeature(string destination)
         {
             switch (destination)
@@ -54,10 +96,46 @@ namespace GenShin_Launcher_Plus.Core
                 case "accounts": NavigateUsers(); break;
                 case "game-settings": NavigateGameSettings(); break;
                 case "app-settings": NavigateProgramSettings(); break;
+                case "reservation": Show(new ReservationPage(), "tools"); break;
+                case "auth": Show(new AuthPage(), "tools"); break;
+                case "notices": Show(new NoticesPage(), "tools"); break;
                 case "screenshots": NavigateScreenshots(); break;
-                case "gacha": Show(new LibraryPage(0), "library"); break;
+                case "capture": NavigateCapture(); break;
+                case "gacha": Show(new GachaPlusPage(), "library"); break;
+                case "gacha-plus": Show(new GachaPlusPage(), "library"); break;
+                case "beyond": Show(new BeyondPage(), "beyond"); break;
+                case "time-plus": Show(new TimePlusPage(), "library"); break;
+                case "graphics": Show(new GraphicsPage(), "tools"); break;
+                case "background-tasks": Show(new BackgroundTasksPage(), "tools"); break;
                 case "time": Show(new LibraryPage(1), "library"); break;
                 case "cloud": Show(new LibraryPage(2), "library"); break;
+                case "overlay":
+                case "hotkeys":
+                case "controller":
+                case "cloud-gacha":
+                    Show(new RuntimeToolsPage(destination), "tools");
+                    break;
+                case "background-gallery":
+                    Show(new BackgroundGalleryPage(), "tools");
+                    break;
+                case "tray":
+                case "protocol":
+                case "backup":
+                case "download-settings":
+                case "toolbox":
+                case "update":
+                case "feedback":
+                    Show(new ShellToolsPage(destination), "tools");
+                    break;
+                case "community":
+                case "daily":
+                case "records-genshin":
+                case "records-starrail":
+                case "records-zzz":
+                case "records-monthly":
+                case "self-query":
+                    Show(new CommunityRecordsPage(destination), "records");
+                    break;
             }
         }
     }

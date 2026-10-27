@@ -148,6 +148,111 @@ public class GameConfigResponse
     public List<GameLaunchConfig> LaunchConfigs { get; set; }
 }
 
+public class GameInfoResponse
+{
+    [JsonPropertyName("games")]
+    public List<GameInfo> Games { get; set; } = new();
+}
+
+public class GameInfo
+{
+    [JsonPropertyName("id")]
+    public string Id { get; set; } = "";
+
+    [JsonPropertyName("biz")]
+    public string Biz { get; set; } = "";
+
+    [JsonPropertyName("display")]
+    public GameInfoDisplay? Display { get; set; }
+
+    [JsonPropertyName("reservation")]
+    public GameInfoReservation? Reservation { get; set; }
+
+    [JsonPropertyName("display_status")]
+    public string DisplayStatus { get; set; } = "";
+}
+
+public class GameInfoDisplay
+{
+    [JsonPropertyName("name")]
+    public string Name { get; set; } = "";
+
+    [JsonPropertyName("introduction")]
+    public string Introduction { get; set; } = "";
+}
+
+public class GameInfoReservation
+{
+    [JsonPropertyName("link")]
+    public string? Link { get; set; }
+}
+
+public class GameReservationContent
+{
+    [JsonPropertyName("language")]
+    public string Language { get; set; } = "";
+
+    [JsonPropertyName("resolved_language")]
+    public string ResolvedLanguage { get; set; } = "";
+
+    [JsonPropertyName("introduction")]
+    public string Introduction { get; set; } = "";
+}
+
+public class GameDXConfig
+{
+    [JsonPropertyName("game")]
+    public GameIdInfo? Game { get; set; }
+
+    [JsonPropertyName("enable_dx_switch")]
+    public bool EnableDXSwitch { get; set; }
+
+    [JsonPropertyName("cmd_args")]
+    public string? CmdArgs { get; set; }
+
+    [JsonPropertyName("use_dx12_by_default")]
+    public bool UseDX12ByDefault { get; set; }
+
+    [JsonPropertyName("force_enable")]
+    public bool ForceEnable { get; set; }
+
+    [JsonPropertyName("dx11_cmd_args")]
+    public string? DX11CmdArgs { get; set; }
+
+    [JsonPropertyName("support_list")]
+    public List<string> SupportList { get; set; } = new();
+}
+
+public class GetDXConfigsRequest
+{
+    [JsonPropertyName("launcher_id")]
+    public string LauncherId { get; set; } = "";
+
+    [JsonPropertyName("game_ids")]
+    public List<string> GameIds { get; set; } = new();
+
+    [JsonPropertyName("language")]
+    public string Language { get; set; } = "zh-cn";
+
+    [JsonPropertyName("gpu_info")]
+    public List<GPUInfo> GpuInfo { get; set; } = new();
+}
+
+public class GPUInfo
+{
+    [JsonPropertyName("name")]
+    public string Name { get; set; } = "";
+
+    [JsonPropertyName("driver_version")]
+    public string DriverVersion { get; set; } = "";
+}
+
+public class GetDXConfigsResponse
+{
+    [JsonPropertyName("dx_configs")]
+    public List<GameDXConfig> DXConfigs { get; set; } = new();
+}
+
 public class GameLaunchConfig
 {
     [JsonPropertyName("game_screenshot_dir")]
@@ -158,6 +263,30 @@ public class GameLaunchConfig
 
     [JsonPropertyName("audio_pkg_res_dir")]
     public string? AudioResourceDirectory { get; set; }
+
+    [JsonPropertyName("audio_pkg_cache_dir")]
+    public string? AudioPackageCacheDirectory { get; set; }
+
+    [JsonPropertyName("game_cached_resource_dir")]
+    public string? GameCachedResourceDirectory { get; set; }
+
+    [JsonPropertyName("blacklist_dir")]
+    public string? BlacklistDirectory { get; set; }
+
+    [JsonPropertyName("wpf_executable_dir")]
+    public string? WpfExecutableDirectory { get; set; }
+
+    [JsonPropertyName("wpf_pkg_version_dir")]
+    public string? WpfPackageVersionDirectory { get; set; }
+
+    [JsonPropertyName("enable_resource_blacklist")]
+    public bool EnableResourceBlacklist { get; set; }
+
+    [JsonPropertyName("enable_ldiff")]
+    public bool EnableLdiff { get; set; }
+
+    [JsonPropertyName("enable_audio_package_management")]
+    public bool EnableAudioPackageManagement { get; set; }
 
     [JsonPropertyName("game")]
     public GameIdInfo Game { get; set; }

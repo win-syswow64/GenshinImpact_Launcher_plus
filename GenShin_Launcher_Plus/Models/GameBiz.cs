@@ -32,19 +32,26 @@
         // Honkai3
         public const string honkai3_cn = "honkai3_cn";
         public const string honkai3_global = "honkai3_global";
+        // The international client has separate launcher GameIds.  They
+        // share binaries but must retain their own registry/path identity.
+        public const string honkai3_os = "honkai3_os";
+        public const string honkai3_jp = "honkai3_jp";
+        public const string honkai3_kr = "honkai3_kr";
+        public const string honkai3_asia = "honkai3_asia";
 
         public bool IsKnown() => Value switch
         {
             genshin_cn or genshin_global or genshin_bilibili => true,
             starrail_cn or starrail_global or starrail_bilibili => true,
             zzz_cn or zzz_global or zzz_bilibili => true,
-            honkai3_cn or honkai3_global => true,
+            honkai3_cn or honkai3_global or honkai3_os or honkai3_jp or honkai3_kr or honkai3_asia => true,
             _ => false,
         };
 
         public bool IsChinaServer() => Server is "cn";
-        public bool IsGlobalServer() => Server is "global";
+        public bool IsGlobalServer() => Server is "global" or "os" or "jp" or "kr" or "asia";
         public bool IsBilibili() => Server is "bilibili";
+        public bool IsHonkai3Subregion() => Value is honkai3_os or honkai3_jp or honkai3_kr or honkai3_asia;
 
         public override string ToString() => Value;
 

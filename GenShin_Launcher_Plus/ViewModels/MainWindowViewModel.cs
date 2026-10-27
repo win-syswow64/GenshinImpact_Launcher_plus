@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -27,8 +27,12 @@ namespace GenShin_Launcher_Plus.ViewModels
         private readonly ILaunchService _launchService;
         private readonly ILauncherSession _session;
         private readonly GameServerSwitchService _serverSwitchService;
+        private readonly GameUninstallService _uninstallService;
         private readonly Func<MainWindow, MainWindowViewModel, IMainWindowService> _mainServiceFactory;
         private readonly ILauncherNavigationService _navigationService;
+        private readonly IRegistryService _registryService;
+        private readonly IUserDataService _userDataService;
+        private readonly Service.Library.PlayTimeService _playTimeService;
         private readonly DispatcherTimer _bannerTimer;
 
         public MainWindowViewModel(
@@ -40,15 +44,23 @@ namespace GenShin_Launcher_Plus.ViewModels
             GameInstallService installService,
             GameServerSwitchService serverSwitchService,
             Func<MainWindow, MainWindowViewModel, IMainWindowService> mainServiceFactory,
-            ILauncherNavigationService navigationService)
+            ILauncherNavigationService navigationService,
+            GameUninstallService? uninstallService = null,
+            IRegistryService? registryService = null,
+            IUserDataService? userDataService = null,
+            Service.Library.PlayTimeService? playTimeService = null)
         {
             _main = main;
             _session = session;
             _serverSwitchService = serverSwitchService;
+            _uninstallService = uninstallService ?? new GameUninstallService(session);
             _mainServiceFactory = mainServiceFactory;
             _navigationService = navigationService;
+            _registryService = registryService ?? new RegistryService();
+            _userDataService = userDataService ?? new UserDataService();
+            _playTimeService = playTimeService ?? new Service.Library.PlayTimeService();
             _bannerTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
-            _bannerTimer.Tick += (_, _) => NextGameBanner();
+            _bannerTimer.Tick += (_, _) => ShowNextGameBanner();
             _navigationService.PropertyChanged += (_, e) =>
             {
                 if (e.PropertyName == nameof(ILauncherNavigationService.CurrentPage))
@@ -94,9 +106,11 @@ namespace GenShin_Launcher_Plus.ViewModels
                         OnPropertyChanged(nameof(InstallStatusTitle));
                         OnPropertyChanged(nameof(InstallControlText));
                         OnPropertyChanged(nameof(CanToggleInstallPause));
+                        OnPropertyChanged(nameof(CanStopInstall));
                         OnPropertyChanged(nameof(InstallDetailText));
                         OnPropertyChanged(nameof(CanVerifyGame));
                         OnPropertyChanged(nameof(CanRepairGame));
+                        OnPropertyChanged(nameof(CanUninstallGame));
                         OnPropertyChanged(nameof(CanChangeGameSelection));
                         OnPropertyChanged(nameof(VersionStatusText));
                         break;
@@ -122,23 +136,39 @@ namespace GenShin_Launcher_Plus.ViewModels
             NavigateFeaturesCommand = new RelayCommand<string>(area => _navigationService.NavigateFeatures(area ?? "all"));
             OpenFeatureCommand = new RelayCommand<string>(destination => _navigationService.OpenFeature(destination ?? "home"));
             NavigateProgramSettingsCommand = new RelayCommand(_navigationService.NavigateProgramSettings);
-            OpenGameSettingsCommand = new RelayCommand(_navigationService.NavigateGameSettings);
+            OpenGameSettingsCommand = new RelayCommand(_navigationService.OpenGameSettingsDialog);
+            OpenPlayTimeStatisticsCommand = new RelayCommand(() =>
+            {
+                var dialog = new PlayTimeStatisticsWindow { Owner = _main };
+                dialog.ShowDialog();
+                RefreshTotalPlayTime();
+            });
             RunGameCommand = new AsyncRelayCommand(RunGameOrInstallAsync);
             SelectGameCommand = new RelayCommand<string>(SelectGame);
             InstallGameCommand = new AsyncRelayCommand(InstallGameAsync);
             UpdateGameCommand = new AsyncRelayCommand(UpdateGameAsync);
             PreDownloadCommand = new AsyncRelayCommand(PreDownloadAsync);
-            CancelInstallCommand = new RelayCommand(CancelInstall);
+            CancelInstallCommand = new AsyncRelayCommand(CancelInstallAsync);
             ContinueInstallCommand = new AsyncRelayCommand(ContinueInstallAsync);
             ToggleInstallPauseCommand = new AsyncRelayCommand(ToggleInstallPauseAsync);
+            StopInstallCommand = new AsyncRelayCommand(StopInstallAsync);
+            OpenInstallTaskDetailsCommand = new RelayCommand(() => _navigationService.OpenFeature("background-tasks"));
             VerifyGameCommand = new AsyncRelayCommand(VerifyGameAsync);
             RepairGameCommand = new AsyncRelayCommand(RepairGameAsync);
+            UninstallGameCommand = new AsyncRelayCommand(UninstallGameAsync);
             OpenGameNewsCommand = new RelayCommand<GameNewsItem>(OpenGameNews);
             OpenGameBannerCommand = new RelayCommand(OpenGameBanner);
-            PreviousGameBannerCommand = new RelayCommand(PreviousGameBanner);
-            NextGameBannerCommand = new RelayCommand(NextGameBanner);
+            OpenGameNoticeCommand = new RelayCommand(OpenGameNotice);
+            OpenReservationCommand = new RelayCommand(OpenReservation);
+            PreviousGameBannerCommand = new RelayCommand(ShowPreviousGameBanner);
+            NextGameBannerCommand = new RelayCommand(ShowNextGameBanner);
             SelectGameNewsCategoryCommand = new RelayCommand<string>(SelectGameNewsCategory);
             RefreshGameNewsCommand = new AsyncRelayCommand(RefreshGameNewsAsync);
+            ToggleQuickBarPinCommand = new RelayCommand(() => IsQuickBarPinned = !IsQuickBarPinned);
+            ApplySelectedGameAccountCommand = new RelayCommand(() =>
+            {
+                if (CanApplySelectedAccount) ApplyAccount(_accountOptions[SelectedAccountIndex]);
+            });
             languages.PropertyChanged += (_, _) =>
             {
                 Title = "GenShin Launcher Plus";
@@ -155,6 +185,8 @@ namespace GenShin_Launcher_Plus.ViewModels
             _session.Data.EXEname(Path.GetFileName(Environment.ProcessPath));
             NavigateHome();
 
+            RefreshAccountOptions();
+            RefreshTotalPlayTime();
             _ = RefreshGameNewsAsync();
             _ = RefreshGameStateAsync();
         }
@@ -182,6 +214,7 @@ namespace GenShin_Launcher_Plus.ViewModels
                 OnPropertyChanged(nameof(InstallStatusTitle));
                 OnPropertyChanged(nameof(CanVerifyGame));
                 OnPropertyChanged(nameof(CanRepairGame));
+                OnPropertyChanged(nameof(CanUninstallGame));
                 OnPropertyChanged(nameof(CanChangeGameSelection));
             }
         }
@@ -222,11 +255,11 @@ namespace GenShin_Launcher_Plus.ViewModels
         {
             get
             {
-                if (InstallService.IsInstalling)
+                if (IsCurrentGameTask && InstallService.IsInstalling)
                     return InstallService.StateText;
-                if (InstallService.CanContinue)
+                if (IsCurrentGameTask && InstallService.CanContinue)
                     return $"继续{InstallService.OperationText}";
-                if (IsGameStateLoading)
+                if (IsGameStateLoading && CurrentGameState == null)
                     return "正在检查…";
                 if (CurrentGameState == null)
                     return string.IsNullOrWhiteSpace(GameStateErrorText) ? "暂不可用" : "重试检查";
@@ -234,13 +267,17 @@ namespace GenShin_Launcher_Plus.ViewModels
                 {
                     GameState.NotInstalled => languages.InstallGameBtn ?? "安装游戏",
                     GameState.NeedUpdate => languages.UpdateGameBtn ?? "更新游戏",
+                    GameState.ReservationAvailable => "立即预约",
+                    GameState.ComingSoon => "即将上线",
                     _ => languages.RunGameBtn ?? "启动游戏",
                 };
             }
         }
 
         public bool ActionButtonEnabled =>
-            !IsGameStateLoading && !InstallService.IsInstalling && !IsSwitchingServer &&
+            !IsGameStateLoading && !IsSwitchingServer &&
+            !(IsCurrentGameTask && InstallService.IsInstalling) &&
+            (!InstallService.IsTaskVisible || IsCurrentGameTask || CurrentGameState?.State is GameState.Ready or GameState.PreDownloadAvailable) &&
             (CurrentGameState?.State != GameState.Running) &&
             (CurrentGameState != null || !string.IsNullOrWhiteSpace(GameStateErrorText));
 
@@ -255,11 +292,14 @@ namespace GenShin_Launcher_Plus.ViewModels
         public string CurrentGameDisplayName =>
             _session.Data.ActiveGame?.DisplayName ?? "HoYoPlay";
 
+        public bool ShowGameNews =>
+            _session.Data.GetShowGameAnnouncement(_session.Data.ActiveGameBiz);
+
         public string VersionStatusText
         {
             get
             {
-                if (IsGameStateLoading)
+                if (IsGameStateLoading && CurrentGameState == null)
                     return "正在检查游戏状态…";
                 if (!string.IsNullOrWhiteSpace(GameStateErrorText))
                     return GameStateErrorText;
@@ -273,6 +313,8 @@ namespace GenShin_Launcher_Plus.ViewModels
                 return CurrentGameState.State switch
                 {
                     GameState.NotInstalled => languages.GameNotInstalledText ?? "游戏未安装",
+                    GameState.ReservationAvailable => "游戏可预约，尚未开放安装",
+                    GameState.ComingSoon => "游戏尚未上线",
                     GameState.NeedUpdate when !string.IsNullOrWhiteSpace(local) && !string.IsNullOrWhiteSpace(latest) =>
                         $"版本 {local} -> {latest}",
                     GameState.NeedUpdate => languages.UpdateGameBtn ?? "更新游戏",
@@ -286,7 +328,7 @@ namespace GenShin_Launcher_Plus.ViewModels
         }
 
         public string InstallStatusTitle => InstallService.IsTaskVisible
-            ? InstallService.OperationText
+            ? $"{BackgroundTaskRow.GameLabel(new GameBiz(InstallService.ActiveGameBiz))} · {InstallService.OperationText}"
             : VersionStatusText;
 
         public string InstallDetailText
@@ -308,13 +350,18 @@ namespace GenShin_Launcher_Plus.ViewModels
             }
         }
 
-        public string InstallControlText => InstallService.CanContinue ? "继续" : "暂停";
-        public bool CanToggleInstallPause => InstallService.CanPause || InstallService.CanContinue;
+    public string InstallControlText => InstallService.CanContinue ? "继续" : "暂停";
+    public bool CanToggleInstallPause => InstallService.CanPause || InstallService.CanContinue;
+    public bool CanStopInstall => InstallService.IsTaskVisible;
+        public bool IsCurrentGameTask => string.Equals(InstallService.ActiveGameBiz, _session.Data.ActiveGameBiz, StringComparison.OrdinalIgnoreCase);
         public bool CanVerifyGame => !InstallService.IsTaskVisible &&
             CurrentGameState?.State is GameState.Ready or GameState.NeedUpdate or GameState.PreDownloadAvailable;
         public bool CanRepairGame => !InstallService.IsTaskVisible &&
             CurrentGameState?.State is GameState.Ready or GameState.NeedUpdate or GameState.PreDownloadAvailable;
-        public bool CanChangeGameSelection => !InstallService.IsTaskVisible && !IsSwitchingServer && !IsGameStateLoading;
+        public bool CanUninstallGame => !InstallService.IsTaskVisible &&
+            !string.IsNullOrWhiteSpace(CurrentGameState?.InstallPath) &&
+            CurrentGameState?.IsInstalled == true;
+        public bool CanChangeGameSelection => !IsSwitchingServer;
 
         public ICommand InstallGameCommand { get; }
         public ICommand UpdateGameCommand { get; }
@@ -322,16 +369,20 @@ namespace GenShin_Launcher_Plus.ViewModels
         public ICommand CancelInstallCommand { get; }
         public ICommand ContinueInstallCommand { get; }
         public ICommand ToggleInstallPauseCommand { get; }
+        public ICommand StopInstallCommand { get; }
+        public ICommand OpenInstallTaskDetailsCommand { get; }
         public ICommand VerifyGameCommand { get; }
         public ICommand RepairGameCommand { get; }
+        public ICommand UninstallGameCommand { get; }
 
         private async Task RunGameOrInstallAsync()
         {
-            if (InstallService.CanContinue)
+            if (IsCurrentGameTask && InstallService.CanContinue)
             {
                 await ContinueInstallAsync();
                 return;
             }
+            if (!ActionButtonEnabled) return;
             if (CurrentGameState == null)
             {
                 await RefreshGameStateAsync();
@@ -344,6 +395,10 @@ namespace GenShin_Launcher_Plus.ViewModels
                     break;
                 case GameState.NeedUpdate:
                     await UpdateGameAsync();
+                    break;
+                case GameState.ReservationAvailable:
+                case GameState.ComingSoon:
+                    OpenReservation();
                     break;
                 default:
                     await _launchService.RunGameAsync();
@@ -377,27 +432,8 @@ namespace GenShin_Launcher_Plus.ViewModels
                 var installPath = dialog.SelectedPath;
                 var installDrive = Path.GetPathRoot(installPath);
 
-                // Enforce same-drive constraint for hard link
                 if (existingDrives.Count > 0 && !existingDrives.Any(d => string.Equals(d, installDrive, StringComparison.OrdinalIgnoreCase)))
-                {
-                    string driveList = string.Join(", ", existingDrives);
-                    DialogHelper.ShowWarning(
-                        $"安装路径必须位于已有游戏所在的盘符 ({driveList}) 以启用硬链接加速。\n\n硬链接可以共享相同资源文件，大幅减少下载量。\n\n请选择 {driveList} 盘下的路径。",
-                        languages.TipsStr ?? "提示");
-                    return;
-                }
-
-                // Validate NTFS
-                try
-                {
-                    var drive = new DriveInfo(installDrive!);
-                    if (!drive.DriveFormat.Equals("NTFS", StringComparison.OrdinalIgnoreCase))
-                    {
-                        DialogHelper.ShowWarning("安装路径必须位于 NTFS 文件系统的分区上。", languages.TipsStr ?? "提示");
-                        return;
-                    }
-                }
-                catch { }
+                    Logger.Info("Install target is on another drive; hard-link reuse will be skipped and download will continue normally.", "Install");
 
                 if (!GameInstallService.TryValidateInstallTarget(_session.Data, gameBiz, installPath, out var installPathError))
                 {
@@ -429,14 +465,22 @@ namespace GenShin_Launcher_Plus.ViewModels
             await RefreshGameStateAsync();
         }
 
-        private void CancelInstall()
+        private async Task CancelInstallAsync()
         {
-            InstallService.Pause();
+            if (!await SendInstallIpcCommandAsync("pause"))
+                InstallService.Pause();
+        }
+
+        private async Task StopInstallAsync()
+        {
+            if (!await SendInstallIpcCommandAsync("stop"))
+                InstallService.Stop();
         }
 
         private async Task ContinueInstallAsync()
         {
-            await InstallService.ContinueAsync();
+            if (!await SendInstallIpcCommandAsync("continue"))
+                await InstallService.ContinueAsync();
             await RefreshGameStateAsync();
         }
 
@@ -445,7 +489,23 @@ namespace GenShin_Launcher_Plus.ViewModels
             if (InstallService.CanContinue)
                 await ContinueInstallAsync();
             else if (InstallService.CanPause)
-                CancelInstall();
+                await CancelInstallAsync();
+        }
+
+        private async Task<bool> SendInstallIpcCommandAsync(string command)
+        {
+            if (InstallService.ActiveTaskId is not Guid taskId)
+                return false;
+            try
+            {
+                var result = await InstallService.ControlWorkerAsync(command);
+                return result?.Success == true;
+            }
+            catch (Exception ex)
+            {
+                Logger.Debug($"Install IPC {command} unavailable: {ex.Message}", "Install");
+                return false;
+            }
         }
 
         private async Task VerifyGameAsync()
@@ -482,10 +542,40 @@ namespace GenShin_Launcher_Plus.ViewModels
             await RefreshGameStateAsync();
         }
 
+        private async Task UninstallGameAsync()
+        {
+            var gameBiz = _session.Data.ActiveGameBiz;
+            var installPath = _session.Data.GetExactGamePath(gameBiz);
+            if (string.IsNullOrWhiteSpace(installPath) || !Directory.Exists(installPath))
+                return;
+            if (!DialogHelper.ShowYesNo(
+                    "将卸载该服务器的游戏文件；截图会先备份到启动器 Config\\UninstallBackups。是否继续？",
+                    languages.TipsStr ?? "提示"))
+                return;
+            try
+            {
+                var result = await _uninstallService.UninstallAsync(gameBiz, installPath,
+                    new GameUninstallOptions(BackupScreenshots: true));
+                var suffix = string.IsNullOrWhiteSpace(result.ScreenshotBackupPath)
+                    ? ""
+                    : $"\n截图备份：{result.ScreenshotBackupPath}";
+                DialogHelper.ShowInfo($"卸载完成。{suffix}", languages.TipsStr ?? "提示");
+                await RefreshGameStateAsync();
+            }
+            catch (Exception ex)
+            {
+                Logger.Warn($"Uninstall failed: {ex.Message}", "Install");
+                DialogHelper.ShowWarning($"卸载失败：{ex.Message}", languages.Error ?? "错误");
+            }
+        }
+
         // === Refresh game state ===
         private System.Threading.CancellationTokenSource? _gameStateCts;
 
-        public async Task RefreshGameStateAsync()
+        public Task RefreshGameStateAsync() => RefreshGameStateAsync(GameStateService.DetectGameStateAsync);
+
+        internal async Task RefreshGameStateAsync(
+            Func<string, string?, System.Threading.CancellationToken, Task<GameStateInfo>> detect)
         {
             _gameStateCts?.Cancel();
             var refresh = new System.Threading.CancellationTokenSource();
@@ -497,22 +587,32 @@ namespace GenShin_Launcher_Plus.ViewModels
             try
             {
                 var gameBiz = _session.Data.ActiveGameBiz;
+                // Snapshot INI settings on the UI thread; startup discovery can update them while we await metadata.
+                var installPath = _session.Data.GetExactGamePath(gameBiz);
+                CurrentGameState = GameStateService.DetectLocalGameState(gameBiz, installPath);
                 var state = await Task.Run(
-                    async () => await GameStateService.DetectGameStateAsync(_session.Data, gameBiz, token).ConfigureAwait(false),
+                    async () => await detect(gameBiz, installPath, token).ConfigureAwait(false),
                     token);
                 token.ThrowIfCancellationRequested();
+                if (!ReferenceEquals(_gameStateCts, refresh)) return;
+                GameStateErrorText = string.Empty;
                 CurrentGameState = state;
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { }
             catch (Exception ex)
             {
-                GameStateErrorText = "游戏状态检查失败";
-                Logger.Warn($"RefreshGameState failed: {ex.Message}", "GameState");
+                if (token.IsCancellationRequested || !ReferenceEquals(_gameStateCts, refresh)) return;
+                GameStateErrorText = CurrentGameState == null ? "游戏状态检查失败" : "在线检查失败，已保留本地安装状态";
+                Logger.Warn($"RefreshGameState failed: {ex}", "GameState");
             }
             finally
             {
                 if (ReferenceEquals(_gameStateCts, refresh))
+                {
+                    _gameStateCts = null;
                     IsGameStateLoading = false;
+                }
+                refresh.Dispose();
             }
         }
 
@@ -520,7 +620,7 @@ namespace GenShin_Launcher_Plus.ViewModels
         private string _title = string.Empty;
         public string Title { get => _title; set => SetProperty(ref _title, value); }
         public string ProgramVersionText => $"v{Application.ResourceAssembly.GetName().Version}";
-        private bool _isSidebarExpanded = true;
+        private bool _isSidebarExpanded = false;
         public bool IsSidebarExpanded
         {
             get => _isSidebarExpanded;
@@ -533,8 +633,162 @@ namespace GenShin_Launcher_Plus.ViewModels
                 }
             }
         }
-        public double SidebarWidth => IsSidebarExpanded ? 200 : 70;
-        public double SidebarButtonWidth => IsSidebarExpanded ? 184 : 54;
+        public double SidebarWidth => IsSidebarExpanded ? 224 : 56;
+        public double SidebarButtonWidth => IsSidebarExpanded ? 208 : 40;
+
+        // === Quick entry dock: collapsed by default, opens on hover, can be pinned ===
+        private bool _isQuickBarPinned;
+        public bool IsQuickBarPinned { get => _isQuickBarPinned; set => SetProperty(ref _isQuickBarPinned, value); }
+
+        // === Play-time readout on the hero ===
+        private string _totalPlayTimeText = "0h0m";
+        public string TotalPlayTimeText { get => _totalPlayTimeText; private set => SetProperty(ref _totalPlayTimeText, value); }
+
+        // === Account switcher above the start button ===
+        private List<UserListModel> _accountOptions = new();
+        public List<UserListModel> AccountOptions
+        {
+            get => _accountOptions;
+            private set
+            {
+                if (SetProperty(ref _accountOptions, value))
+                    OnPropertyChanged(nameof(SelectedAccountIndex));
+            }
+        }
+
+        /// <summary>
+        /// Index of the local login identity, including an account not saved by the launcher.
+        /// </summary>
+        public int SelectedAccountIndex
+        {
+            get
+            {
+                int pending = _accountOptions.FindIndex(x => _pendingAccountName != null && x.UserName == _pendingAccountName);
+                return pending >= 0 ? pending : _accountOptions.FindIndex(x => x.IsCurrent);
+            }
+            set
+            {
+                if (_refreshingAccountOptions) return;
+                if (value < 0 || value >= _accountOptions.Count)
+                {
+                    // Clearing the box must not silently unbind the running game account.
+                    OnPropertyChanged(nameof(SelectedAccountIndex));
+                    return;
+                }
+                var account = _accountOptions[value];
+                _pendingAccountName = account.UserName;
+                OnPropertyChanged(nameof(SelectedAccountIndex));
+                OnPropertyChanged(nameof(CanApplySelectedAccount));
+            }
+        }
+        private string? _pendingAccountName;
+        private bool _refreshingAccountOptions;
+        public ICommand ApplySelectedGameAccountCommand { get; }
+        public bool CanApplySelectedAccount => SelectedAccountIndex >= 0 && SelectedAccountIndex < _accountOptions.Count &&
+            !_accountOptions[SelectedAccountIndex].IsCurrent && !string.IsNullOrWhiteSpace(_accountOptions[SelectedAccountIndex].UserName);
+
+        /// <summary>Loads the saved accounts that belong to the active game and server.</summary>
+        public void RefreshAccountOptions()
+        {
+            try
+            {
+                RefreshAccountOptions(RegistryService.GetCurrentAccount(_session.Data.ActiveBiz), _userDataService.ReadUserList());
+            }
+            catch (Exception ex)
+            {
+                Logger.Warn($"Reading the account list failed: {ex.Message}", "Account");
+                AccountOptions = new List<UserListModel>();
+            }
+            OnPropertyChanged(nameof(SelectedAccountIndex));
+            OnPropertyChanged(nameof(ActiveAccountDisplay));
+        }
+
+        public void RefreshAccountOptionsPreservingSelection()
+        {
+            try { RefreshAccountOptions(RegistryService.GetCurrentAccount(_session.Data.ActiveBiz), _userDataService.ReadUserList(), true); }
+            catch (Exception ex) { Logger.Warn($"Reading the account list failed: {ex.Message}", "Account"); }
+        }
+
+        internal void RefreshAccountOptions(UserListModel? current, List<UserListModel> saved, bool preserveSelection = false)
+        {
+            string? previous = preserveSelection && _accountOptions.FirstOrDefault(x => x.IsCurrent)?.Uid == current?.Uid ? _pendingAccountName : null;
+            _pendingAccountName = null;
+            var options = saved.Where(x => string.Equals(x.GameBiz, _session.Data.ActiveGameBiz, StringComparison.OrdinalIgnoreCase)).ToList();
+            foreach (var account in options) account.IsCurrent = false;
+            if (current != null && string.Equals(current.GameBiz, _session.Data.ActiveGameBiz, StringComparison.OrdinalIgnoreCase))
+            {
+                var match = string.IsNullOrWhiteSpace(current.Uid) ? null : options.FirstOrDefault(x => x.Uid == current.Uid);
+                if (match != null) { match.IsCurrent = true; options.Remove(match); options.Insert(0, match); }
+                else { current.IsCurrent = true; options.Insert(0, current); }
+            }
+            _refreshingAccountOptions = true;
+            try
+            {
+                AccountOptions = options;
+                _pendingAccountName = options.Any(x => x.UserName == previous) ? previous : null;
+                int selected = SelectedAccountIndex;
+                System.Windows.Data.CollectionViewSource.GetDefaultView(options)
+                    .MoveCurrentTo(selected >= 0 ? options[selected] : null);
+            }
+            finally { _refreshingAccountOptions = false; }
+            _pendingAccountName = options.Any(x => x.UserName == previous) ? previous : null;
+            OnPropertyChanged(nameof(SelectedAccountIndex));
+            OnPropertyChanged(nameof(ActiveAccountDisplay));
+            OnPropertyChanged(nameof(CanApplySelectedAccount));
+        }
+
+        /// <summary>Restores a saved account into the game client, mirroring the settings page.</summary>
+        private void ApplyAccount(UserListModel account)
+        {
+            try
+            {
+                var activeBiz = _session.Data.ActiveGameBiz;
+                if (GameLaunchService.IsGameRunning(new GameBiz(activeBiz), _session.Data.GetExactGamePath(activeBiz)))
+                {
+                    DialogHelper.ShowWarning("游戏运行时不能切换账号。", languages.Warning);
+                    OnPropertyChanged(nameof(SelectedAccountIndex));
+                    return;
+                }
+                if (!string.Equals(account.GameBiz, activeBiz, StringComparison.OrdinalIgnoreCase))
+                {
+                    DialogHelper.ShowWarning($"账号属于 {account.GameBiz ?? "未知"}，当前为 {activeBiz}，不能跨游戏或跨服务器还原。", languages.Warning);
+                    OnPropertyChanged(nameof(SelectedAccountIndex));
+                    return;
+                }
+                _registryService.SetToRegistry(account.UserName);
+                _session.Data.SwitchUser = account.UserName;
+                if (App.Current is { } app)
+                {
+                    app.NoticeOverAllBase.SwitchUser = $"{languages.UserNameLab} : {account.DisplayName}";
+                    app.NoticeOverAllBase.IsSwitchUser = Visibility.Visible;
+                }
+                RefreshAccountOptions();
+            }
+            catch (Exception ex)
+            {
+                Logger.Warn($"Switching account failed: {ex.Message}", "Account");
+                DialogHelper.ShowWarning(languages.ErrorSA, languages.Error);
+                OnPropertyChanged(nameof(SelectedAccountIndex));
+            }
+        }
+
+        private void RefreshTotalPlayTime()
+        {
+            try
+            {
+                var activeBiz = _session.Data.ActiveGameBiz;
+                var sessions = _playTimeService.Read()
+                    .Where(x => string.Equals(x.GameBiz, activeBiz, StringComparison.OrdinalIgnoreCase))
+                    .ToList();
+                var total = Service.Library.PlayTimeAnalytics.Calculate(sessions, DateTimeOffset.Now).Total;
+                TotalPlayTimeText = Service.Library.PlayTimeFormatting.Duration(total);
+            }
+            catch (Exception ex)
+            {
+                Logger.Warn($"Reading play time failed: {ex.Message}", "PlayTime");
+                TotalPlayTimeText = "0h0m";
+            }
+        }
         private ImageBrush _background = new();
         public ImageBrush Background { get => _background; set => SetProperty(ref _background, value); }
         public object? CurrentPage => _navigationService.CurrentPage;
@@ -560,15 +814,19 @@ namespace GenShin_Launcher_Plus.ViewModels
         public ICommand OpenFeatureCommand { get; }
         public ICommand NavigateProgramSettingsCommand { get; }
         public ICommand OpenGameSettingsCommand { get; }
+        public ICommand OpenPlayTimeStatisticsCommand { get; }
         public ICommand RunGameCommand { get; }
         public ICommand SelectGameCommand { get; }
         public ICommand ToggleSidebarCommand { get; }
         public ICommand OpenGameNewsCommand { get; }
         public ICommand OpenGameBannerCommand { get; }
+        public ICommand OpenGameNoticeCommand { get; }
+        public ICommand OpenReservationCommand { get; }
         public ICommand PreviousGameBannerCommand { get; }
         public ICommand NextGameBannerCommand { get; }
         public ICommand SelectGameNewsCategoryCommand { get; }
         public ICommand RefreshGameNewsCommand { get; }
+        public ICommand ToggleQuickBarPinCommand { get; }
 
         public Visibility NavScreenshotsVisible => _session.Data.NavScreenshots ? Visibility.Visible : Visibility.Collapsed;
         public Visibility NavQQGroupVisible => _session.Data.NavQQGroup ? Visibility.Visible : Visibility.Collapsed;
@@ -578,10 +836,8 @@ namespace GenShin_Launcher_Plus.ViewModels
         {
             get
             {
-                var account = _session.Data.SwitchUser;
-                return string.IsNullOrWhiteSpace(account)
-                    ? (languages.AccountLabel ?? "未选择账号")
-                    : UserDataService.GetAccountDisplayName(account);
+                var account = _accountOptions.FirstOrDefault(x => x.IsCurrent);
+                return account?.DisplayName ?? string.Empty;
             }
         }
 
@@ -597,6 +853,27 @@ namespace GenShin_Launcher_Plus.ViewModels
         }
         private int _currentGameBannerIndex;
         public GameBannerItem? CurrentGameBanner => GameBanners.Count == 0 ? null : GameBanners[_currentGameBannerIndex % GameBanners.Count];
+
+        /// <summary>
+        /// The banner that was showing before the last change. It stays behind the
+        /// incoming one, so switching reads as a right-to-left scroll instead of a
+        /// hard cut to a blank plate.
+        /// </summary>
+        public GameBannerItem? PreviousGameBanner { get; private set; }
+
+        private int _bannerTransitionParity;
+        /// <summary>
+        /// Flips 0 to 1 on every banner change. XAML cannot compare against a value
+        /// that is only known at runtime, so the two parity values each own a
+        /// ``DataTrigger`` whose ``EnterActions`` replay the slide animation.
+        /// </summary>
+        public int BannerTransitionParity => _bannerTransitionParity;
+
+        private void BumpBannerTransition()
+        {
+            _bannerTransitionParity = _bannerTransitionParity == 0 ? 1 : 0;
+            OnPropertyChanged(nameof(BannerTransitionParity));
+        }
         public string GameBannerPosition => GameBanners.Count > 1 ? $"{_currentGameBannerIndex + 1}/{GameBanners.Count}" : "";
         public bool HasMultipleBanners => GameBanners.Count > 1;
 
@@ -682,9 +959,21 @@ namespace GenShin_Launcher_Plus.ViewModels
             set
             {
                 if (value < 0 || value >= GameProfiles.All.Count) return;
+                // Installation and server conversion own the selection; metadata checks can be canceled.
+                if (!CanChangeGameSelection)
+                {
+                    OnPropertyChanged(nameof(SelectedGameIndex));
+                    return;
+                }
                 var newGame = GameProfiles.All[value];
                 var currentBiz = _session.Data.ActiveBiz;
                 if (newGame.Id == currentBiz.Game) return;
+                if (GameLaunchService.IsGameRunning(currentBiz, _session.Data.GetExactGamePath(currentBiz.Value)))
+                {
+                    DialogHelper.ShowWarning("游戏运行时不能切换游戏。", languages.TipsStr ?? "提示");
+                    OnPropertyChanged(nameof(SelectedGameIndex));
+                    return;
+                }
                 string newBizStr = $"{newGame.Id}_{currentBiz.Server}";
                 var newBiz = new GameBiz(newBizStr);
                 if (!newBiz.IsKnown()) newBizStr = $"{newGame.Id}_cn";
@@ -737,9 +1026,20 @@ namespace GenShin_Launcher_Plus.ViewModels
             {
                 var list = ServerList;
                 if (value < 0 || value >= list.Count) return;
+                if (!CanChangeGameSelection || InstallService.IsTaskVisible)
+                {
+                    OnPropertyChanged(nameof(SelectedServerIndex));
+                    return;
+                }
                 var newServer = list[value];
                 var currentBiz = _session.Data.ActiveBiz;
                 if (newServer == currentBiz.Server) return;
+                if (GameLaunchService.IsGameRunning(currentBiz, _session.Data.GetExactGamePath(currentBiz.Value)))
+                {
+                    DialogHelper.ShowWarning("游戏运行时不能切换服务器或账号渠道。", languages.TipsStr ?? "提示");
+                    OnPropertyChanged(nameof(SelectedServerIndex));
+                    return;
+                }
                 string newBizStr = $"{currentBiz.Game}_{newServer}";
                 _ = SwitchServerAsync(newBizStr);
             }
@@ -773,8 +1073,7 @@ namespace GenShin_Launcher_Plus.ViewModels
                     return;
                 }
 
-                RefreshGameSelector(reloadBackground: false);
-                await RefreshGameStateAsync();
+                RefreshGameSelector();
 
                 if (result.Status == ServerSwitchStatus.InstallRequired)
                 {
@@ -810,6 +1109,7 @@ namespace GenShin_Launcher_Plus.ViewModels
         }
 
         public string GamePathDisplay => _session.Data.GetExactGamePath(_session.Data.ActiveGameBiz) ?? string.Empty;
+        public bool CanShowBeyond => _session.Data.ActiveBiz.Game == "genshin";
 
         private void SelectGame(string? gameId)
         {
@@ -820,17 +1120,23 @@ namespace GenShin_Launcher_Plus.ViewModels
 
         public void RefreshGameSelector(bool reloadBackground = true)
         {
+            if (reloadBackground)
+                _main.SetBackgroundResource("pack://application:,,,/Images/MainBackground.jpg");
             OnPropertyChanged(nameof(SelectedGameIndex));
             OnPropertyChanged(nameof(SelectedServerIndex));
             OnPropertyChanged(nameof(ServerList));
             OnPropertyChanged(nameof(ServerDisplayNames));
             OnPropertyChanged(nameof(GamePathDisplay));
+            OnPropertyChanged(nameof(CanShowBeyond));
             OnPropertyChanged(nameof(CanRunGame));
             OnPropertyChanged(nameof(CurrentServerDisplay));
             OnPropertyChanged(nameof(CurrentGameDisplayName));
+            OnPropertyChanged(nameof(ShowGameNews));
             OnPropertyChanged(nameof(ActiveAccountDisplay));
             OnPropertyChanged(nameof(VersionStatusText));
             OnPropertyChanged(nameof(InstallStatusTitle));
+            RefreshAccountOptions();
+            RefreshTotalPlayTime();
             SwitchPort = $"{languages.GameClientStr} : {CurrentServerDisplay}";
             _session.AccountOverlay!.SwitchPort = SwitchPort;
             if (CurrentPage is SettingPage settingPage)
@@ -839,6 +1145,13 @@ namespace GenShin_Launcher_Plus.ViewModels
                 _navigationService.OpenFeature(library.SelectedTab switch { 1 => "time", 2 => "cloud", _ => "gacha" });
             if (CurrentPage is FeatureHubPage featureHub)
                 _navigationService.NavigateFeatures(featureHub.Area);
+            if (CurrentPage is CommunityRecordsPage)
+                _navigationService.NavigateFeatures("records");
+            if (CurrentPage is BeyondPage)
+            {
+                if (CanShowBeyond) _navigationService.OpenFeature("beyond");
+                else _navigationService.NavigateHome();
+            }
             if (reloadBackground)
                 _ = ReloadBackgroundAsync();
             _ = RefreshGameNewsAsync();
@@ -900,6 +1213,21 @@ namespace GenShin_Launcher_Plus.ViewModels
                 OpenExternalLink(CurrentGameBanner.Link);
         }
 
+        private void OpenGameNotice()
+        {
+            var biz = _session.Data.ActiveBiz;
+            var uid = RegistryService.GetCurrentUid(biz);
+            GameNoticeService.Show(_main, biz, uid);
+        }
+
+        private void OpenReservation()
+        {
+            // Keep the home action on the same route as the migrated feature so
+            // the user can inspect status and enable a local reminder before
+            // opening the provider's official reservation page.
+            _navigationService.OpenFeature("reservation");
+        }
+
         private static void OpenExternalLink(string link)
         {
             if (!Uri.TryCreate(link, UriKind.Absolute, out var uri) ||
@@ -908,18 +1236,27 @@ namespace GenShin_Launcher_Plus.ViewModels
             FileHelper.OpenUrl(uri.AbsoluteUri);
         }
 
-        private void NextGameBanner()
+        private void ShowNextGameBanner()
         {
             if (GameBanners.Count < 2) return;
-            _currentGameBannerIndex = (_currentGameBannerIndex + 1) % GameBanners.Count;
-            OnPropertyChanged(nameof(CurrentGameBanner));
-            OnPropertyChanged(nameof(GameBannerPosition));
+            SetBannerIndex((_currentGameBannerIndex + 1) % GameBanners.Count);
         }
 
-        private void PreviousGameBanner()
+        private void ShowPreviousGameBanner()
         {
             if (GameBanners.Count < 2) return;
-            _currentGameBannerIndex = (_currentGameBannerIndex - 1 + GameBanners.Count) % GameBanners.Count;
+            SetBannerIndex((_currentGameBannerIndex - 1 + GameBanners.Count) % GameBanners.Count);
+        }
+
+        private void SetBannerIndex(int index)
+        {
+            PreviousGameBanner = CurrentGameBanner;
+            _currentGameBannerIndex = index;
+            OnPropertyChanged(nameof(PreviousGameBanner));
+            // Start the incoming layer while it still has the old image. The
+            // current-image binding is notified after the trigger has moved the
+            // layer off-canvas; otherwise WPF briefly paints the new image at X=0.
+            BumpBannerTransition();
             OnPropertyChanged(nameof(CurrentGameBanner));
             OnPropertyChanged(nameof(GameBannerPosition));
         }
@@ -945,7 +1282,9 @@ namespace GenShin_Launcher_Plus.ViewModels
             var result = DialogHelper.ShowYesNo(languages.AboutStr + "\n\nOpen GitHub?", languages.AboutTitle);
             if (result) FileHelper.OpenUrl("https://github.com/win-syswow64/GenshinImpact_Luncher_plus");
         }
-        private async Task RefreshGameNewsAsync()
+        private Task RefreshGameNewsAsync() => RefreshGameNewsAsync(HoYoPlayApiService.GetGameLauncherContentAsync);
+
+        internal async Task RefreshGameNewsAsync(Func<string, System.Threading.CancellationToken, Task<GameLauncherContent>> fetch)
         {
             _newsCts?.Cancel();
             var refresh = new System.Threading.CancellationTokenSource();
@@ -959,21 +1298,27 @@ namespace GenShin_Launcher_Plus.ViewModels
             ActivityNews = new List<GameNewsItem>();
             AnnouncementNews = new List<GameNewsItem>();
             InformationNews = new List<GameNewsItem>();
+            PreviousGameBanner = null;
             _currentGameBannerIndex = 0;
+            OnPropertyChanged(nameof(PreviousGameBanner));
             OnPropertyChanged(nameof(CurrentGameBanner));
             OnPropertyChanged(nameof(GameBannerPosition));
+            BumpBannerTransition();
             OnPropertyChanged(nameof(DisplayedGameNews));
             OnPropertyChanged(nameof(HasDisplayedGameNews));
             OnPropertyChanged(nameof(ShowNewsStatus));
             try
             {
-                var content = await HoYoPlayApiService.GetGameLauncherContentAsync(gameBiz, token);
+                var content = await fetch(gameBiz, token);
                 token.ThrowIfCancellationRequested();
                 if (!string.Equals(gameBiz, _session.Data.ActiveGameBiz, StringComparison.OrdinalIgnoreCase))
                     return;
 
                 GameBanners = content.Banners;
+                PreviousGameBanner = null;
                 _currentGameBannerIndex = 0;
+                OnPropertyChanged(nameof(PreviousGameBanner));
+                BumpBannerTransition();
                 OnPropertyChanged(nameof(CurrentGameBanner));
                 OnPropertyChanged(nameof(GameBannerPosition));
                 if (GameBanners.Count > 1) _bannerTimer.Start(); else _bannerTimer.Stop();
@@ -1003,6 +1348,8 @@ namespace GenShin_Launcher_Plus.ViewModels
                     IsNewsLoading = false;
             }
         }
+
+
     }
 }
 

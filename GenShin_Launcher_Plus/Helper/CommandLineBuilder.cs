@@ -10,6 +10,7 @@ namespace GenShin_Launcher_Plus.Helper
     {
         private const char WhiteSpace = ' ';
         private readonly Dictionary<string, string?> options = new();
+        private readonly List<string> rawArguments = new();
 
         public CommandLineBuilder AppendIf(string name, bool condition, object? value = null)
         {
@@ -19,6 +20,13 @@ namespace GenShin_Launcher_Plus.Helper
         public CommandLineBuilder Append(string name, object? value = null)
         {
             options.Add(name, value?.ToString());
+            return this;
+        }
+
+        public CommandLineBuilder AppendRaw(string value)
+        {
+            if (!string.IsNullOrWhiteSpace(value))
+                rawArguments.Add(value.Trim());
             return this;
         }
 
@@ -39,6 +47,11 @@ namespace GenShin_Launcher_Plus.Helper
                     s.Append(WhiteSpace);
                     s.Append(value);
                 }
+            }
+            foreach (var raw in rawArguments)
+            {
+                s.Append(WhiteSpace);
+                s.Append(raw);
             }
             return s.ToString();
         }

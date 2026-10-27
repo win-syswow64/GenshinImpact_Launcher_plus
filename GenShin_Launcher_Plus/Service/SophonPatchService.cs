@@ -16,7 +16,11 @@ namespace GenShin_Launcher_Plus.Service;
 internal static class SophonPatchService
 {
     private static readonly HttpClient Client = new() { Timeout = TimeSpan.FromMinutes(10) };
-    internal sealed record Result(HashSet<string> CachedFiles, List<PatchTarget> Deletes);
+    internal sealed record PatchCacheEntry(string RelativePath, long Size, string MD5);
+    internal sealed record Result(HashSet<string> CachedFiles, List<PatchTarget> Deletes)
+    {
+        public List<PatchCacheEntry> CachedPatches { get; } = new();
+    }
     private sealed record Candidate(ChunkDownloadFile Target, PatchResource Patch, SophonDownloadUrl Download);
 
     public static async Task<Result> RunAsync(string gameBiz, GameBranchPackageInfo branch,
@@ -63,6 +67,9 @@ internal static class SophonPatchService
                     status(predownload ? "正在预下载差分资源..." : "正在应用差分更新...");
                     var cache = await DownloadContainerAsync(Client, plan.InstallPath, first.Patch, group.Key, ct,
                         bytes => { completedBytes += bytes; progress?.Invoke(completedBytes, totalBytes); });
+                    var relativeCache = Path.GetRelativePath(plan.InstallPath, cache)
+                        .Replace(Path.DirectorySeparatorChar, '/');
+                    result.CachedPatches.Add(new PatchCacheEntry(relativeCache, first.Patch.Size, first.Patch.MD5));
                     foreach (var candidate in group)
                     {
                         if (predownload)

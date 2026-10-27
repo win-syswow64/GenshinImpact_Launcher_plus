@@ -1,4 +1,4 @@
-<Window x:Class="GenShin_Launcher_Plus.Views.DialogWindow"
+﻿<Window x:Class="GenShin_Launcher_Plus.Views.DialogWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         WindowStyle="None"
@@ -9,9 +9,9 @@
         WindowStartupLocation="CenterOwner"
         SizeToContent="WidthAndHeight"
         MinWidth="380" MaxWidth="520">
-    <Border Background="#80000000" Padding="0">
+    <Border Background="{StaticResource AppSurfaceBrush}" Padding="0">
         <Border x:Name="CardBorder" Background="{StaticResource GlassPanelBrush}" CornerRadius="8"
-                BorderBrush="#383838" BorderThickness="1"
+                BorderBrush="{StaticResource PanelStrokeBrush}" BorderThickness="1"
                 MinWidth="340" MaxWidth="460">
             <Grid Margin="24">
                 <Grid.RowDefinitions>
@@ -24,7 +24,7 @@
                 <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,16">
                     <TextBlock x:Name="IconText" FontFamily="{StaticResource IconFont}"
                                FontSize="24" VerticalAlignment="Center"
-                               Margin="0,0,12,0" Foreground="#B0FFFFFF"/>
+                               Margin="0,0,12,0" Foreground="#D9FFFFFF"/>
                     <TextBlock x:Name="TitleText" FontSize="18" FontWeight="SemiBold"
                                FontFamily="{StaticResource DefaultFont}"
                                Foreground="White" VerticalAlignment="Center"/>
@@ -33,7 +33,7 @@
                 <!-- Message -->
                 <TextBlock x:Name="MessageText" Grid.Row="1"
                            FontSize="14" FontFamily="{StaticResource DefaultFont}"
-                           Foreground="#CCFFFFFF" TextWrapping="Wrap"
+                           Foreground="#D9FFFFFF" TextWrapping="Wrap"
                            Margin="36,0,0,24" LineHeight="22"/>
 
                 <!-- Buttons -->

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
 namespace GenShin_Launcher_Plus.Service.Library;
@@ -15,12 +16,24 @@ public sealed record GachaRow(string Game, string Uid, int Timezone, JObject Dat
     public string Type => (string?)Data["gacha_type"] ?? (string?)Data["op_gacha_type"] ?? "";
     public string Rank => (string?)Data["rank_type"] ?? "";
     public string Pool => Game == "hk4e" && Type == "400" ? "301" : Type;
+    public string? Language { get; init; }
+
+    public DateTimeOffset Timestamp
+    {
+        get
+        {
+            if (!DateTime.TryParseExact(Time, "yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture,
+                    DateTimeStyles.None, out var local))
+                throw new InvalidDataException("Gacha record time is invalid.");
+            return new DateTimeOffset(DateTime.SpecifyKind(local, DateTimeKind.Unspecified), TimeSpan.FromHours(Timezone));
+        }
+    }
 }
 
 public sealed record GachaStatistics(string Game, string Uid, string Pool, int Count, int HighestRankCount, int SinceLastHighest);
 
 /// <summary>UIGF v4 archives retain unknown record fields for lossless round trips.</summary>
-public sealed class GachaArchiveService
+public sealed partial class GachaArchiveService
 {
     private readonly string _path;
     private readonly object _gate = new();
@@ -52,6 +65,7 @@ public sealed class GachaArchiveService
                     throw new InvalidDataException("档案缺少有效时区。");
                 int timezone = (int)archive["timezone"]!;
                 if (archive["list"] is not JArray list) throw new InvalidDataException("档案缺少记录列表。");
+                string? archiveLanguage = (string?)archive["lang"];
                 foreach (var token in list)
                 {
                     if (token is not JObject item) throw new InvalidDataException("抽卡记录格式无效。");
@@ -67,11 +81,17 @@ public sealed class GachaArchiveService
                     if (!int.TryParse(pool, out int poolId) || poolId <= 0 || !int.TryParse((string?)copy["rank_type"], out int rank) || rank is < 1 or > 5)
                         throw new InvalidDataException("抽卡记录卡池或稀有度无效。");
                     if (copy["lang"] == null && archive["lang"] != null) copy["lang"] = archive["lang"]!.DeepClone();
-                    result.Add(new(game, uid, timezone, copy));
+                    result.Add(new GachaRow(game, uid, timezone, copy) { Language = (string?)copy["lang"] ?? archiveLanguage });
                 }
             }
         }
         if (!Games.Any(x => root[x] is JArray)) throw new InvalidDataException("文件中没有支持的游戏档案。");
+        var duplicateGroups = result.GroupBy(x => (x.Game, x.Uid, x.Id)).Where(x => x.Count() > 1).ToList();
+        if (duplicateGroups.Any(x => x.Select(row => row.Timezone).Distinct().Count() > 1 ||
+            x.Select(row => row.Data.ToString(Formatting.None)).Distinct(StringComparer.Ordinal).Count() > 1))
+            throw new InvalidDataException("Gacha archive contains conflicting duplicate record IDs.");
+        if (duplicateGroups.Count > 0)
+            result = result.GroupBy(x => (x.Game, x.Uid, x.Id)).Select(x => x.First()).ToList();
         return result;
     }
 
@@ -122,8 +142,12 @@ public sealed class GachaArchiveService
                 if (gameIsGenshin(row.Game)) item["uigf_gacha_type"] = row.Pool;
                 list.Add(item);
             }
-            ((JArray)root[group.Key.Game]!).Add(new JObject { ["uid"] = group.Key.Uid,
-                ["timezone"] = group.First().Timezone, ["list"] = list });
+            var archive = new JObject { ["uid"] = group.Key.Uid,
+                ["timezone"] = group.First().Timezone, ["list"] = list };
+            string? language = group.Select(x => x.Language ?? (string?)x.Data["lang"])
+                .FirstOrDefault(x => !string.IsNullOrWhiteSpace(x));
+            if (!string.IsNullOrWhiteSpace(language)) archive["lang"] = language;
+            ((JArray)root[group.Key.Game]!).Add(archive);
         }
         return root.ToString();
     }

@@ -87,8 +87,13 @@ namespace GenShin_Launcher_Plus.Service
             {
                 string? hyp = ToHypGame(gameId);
                 if (hyp == null) return null;
-                string biz = $"{hyp}_{server}";
-                string key = server is "cn" or "bilibili"
+                // Honkai 3 uses one global HYP client with four regional
+                // launcher IDs; do not invent bh3_jp/bh3_kr registry keys.
+                var hypServer = gameId == "honkai3" && (server is "os" or "jp" or "kr" or "asia")
+                    ? "global"
+                    : server;
+                string biz = $"{hyp}_{hypServer}";
+                string key = hypServer is "cn" or "bilibili"
                     ? $@"HKEY_CURRENT_USER\Software\miHoYo\HYP\1_1\{biz}"
                     : $@"HKEY_CURRENT_USER\Software\Cognosphere\HYP\1_0\{biz}";
                 // Match Starward: use Registry.GetValue with full HKEY path
@@ -118,15 +123,15 @@ namespace GenShin_Launcher_Plus.Service
                     if (hint != null)
                     {
                         string candidate = Path.Combine(gamesDir, $"{hint} Game");
-                        if (File.Exists(Path.Combine(candidate, exeName)))
-                            results.Add(candidate);
+                    if (HasGameExecutable(candidate, exeName))
+                        results.Add(candidate);
                     }
 
                     // Keep scanning after a same-name client from a different
                     // server. Validation happens for every candidate later.
                     foreach (var dir in Directory.GetDirectories(gamesDir))
                     {
-                        if (File.Exists(Path.Combine(dir, exeName)))
+                        if (HasGameExecutable(dir, exeName))
                             results.Add(dir);
                     }
                 }
@@ -190,8 +195,8 @@ namespace GenShin_Launcher_Plus.Service
         {
             try
             {
-                string regKey = server is "cn" or "bilibili"
-                    ? profile.CnRegistryKey : profile.GlobalRegistryKey;
+                var biz = new GameBiz($"{profile.Id}_{server}");
+                string regKey = profile.GetRegistryKey(biz);
                 if (string.IsNullOrEmpty(regKey)) return null;
                 var val = Registry.GetValue(regKey, "InstallPath", null)
                        ?? Registry.GetValue(regKey, "GamePath", null);
@@ -229,7 +234,7 @@ namespace GenShin_Launcher_Plus.Service
                     foreach (var n in names)
                     {
                         var p = Path.Combine(d, r, n);
-                        if (File.Exists(Path.Combine(p, exe))) results.Add(p);
+                        if (HasGameExecutable(p, exe)) results.Add(p);
                     }
             return results;
         }
@@ -244,7 +249,10 @@ namespace GenShin_Launcher_Plus.Service
             if (string.IsNullOrWhiteSpace(path) || !Directory.Exists(path)) return null;
             bool cnExe = File.Exists(Path.Combine(path, profile.CnExeName));
             bool globalExe = File.Exists(Path.Combine(path, profile.GlobalExeName));
-            if (!cnExe && !globalExe) return null;
+            var configuredExe = GameStateService.GetConfiguredExecutableName(path);
+            bool configuredExists = !string.IsNullOrWhiteSpace(configuredExe)
+                && File.Exists(Path.Combine(path, configuredExe));
+            if (!cnExe && !globalExe && !configuredExists) return null;
 
             var detectedServer = DetectServerFromConfig(path) ?? trustedServerHint;
             if (string.IsNullOrWhiteSpace(detectedServer))
@@ -264,19 +272,29 @@ namespace GenShin_Launcher_Plus.Service
                     detectedServer = "unknown";
                 }
             }
-            if (!allowDifferentServer && !string.Equals(detectedServer, preferredServer, StringComparison.OrdinalIgnoreCase))
+            if (!allowDifferentServer && !ServersCompatible(preferredServer, detectedServer))
                 return null;
 
             string exe = detectedServer switch
             {
                 "cn" or "bilibili" => profile.CnExeName,
-                "global" => profile.GlobalExeName,
+                "global" or "os" or "jp" or "kr" or "asia" => profile.GlobalExeName,
                 _ => string.Empty,
             };
-            if (!string.IsNullOrEmpty(exe) && !File.Exists(Path.Combine(path, exe)))
+            if (!string.IsNullOrEmpty(exe) &&
+                !File.Exists(Path.Combine(path, exe)) &&
+                !string.Equals(configuredExe, exe, StringComparison.OrdinalIgnoreCase))
                 return null;
 
             return new GameSearchResult(path, detectedServer);
+        }
+
+        static bool HasGameExecutable(string path, string fallbackExe)
+        {
+            if (File.Exists(Path.Combine(path, fallbackExe))) return true;
+            var configured = GameStateService.GetConfiguredExecutableName(path);
+            return !string.IsNullOrWhiteSpace(configured) &&
+                   File.Exists(Path.Combine(path, configured));
         }
 
         public static string? DetectServerFromConfig(string gamePath)
@@ -321,7 +339,7 @@ namespace GenShin_Launcher_Plus.Service
             try
             {
                 string directoryName = new DirectoryInfo(gamePath).Name;
-                foreach (var server in new[] { "cn", "global", "bilibili" })
+                foreach (var server in new[] { "cn", "global", "bilibili", "os", "jp", "kr", "asia" })
                 {
                     if (directoryName.EndsWith($"({server})", StringComparison.OrdinalIgnoreCase))
                         return server;
@@ -330,5 +348,10 @@ namespace GenShin_Launcher_Plus.Service
             catch { }
             return null;
         }
+
+        private static bool ServersCompatible(string requested, string detected)
+            => string.Equals(requested, detected, StringComparison.OrdinalIgnoreCase)
+               || (requested is "global" or "os" or "jp" or "kr" or "asia"
+                   && detected is "global" or "os" or "jp" or "kr" or "asia");
     }
 }

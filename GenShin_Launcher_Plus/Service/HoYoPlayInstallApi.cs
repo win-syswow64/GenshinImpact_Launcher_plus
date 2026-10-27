@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using System.Net;
 using System.Net.Http;
 using System.Text.Json;
 using System.Threading;
@@ -53,6 +55,66 @@ public static partial class HoYoPlayApiService
     public static async Task<GamePluginRelease?> GetGamePluginsAsync(string gameBiz, CancellationToken ct = default)
         => (await GetInstallMetadataAsync<GamePluginRelease>(gameBiz, "getGamePlugins",
             "plugin_releases", false, ct))?.FirstOrDefault(x => x.Game?.Id == HoYoPlayGameMap.GetApiGameId(gameBiz));
+
+    public static async Task<WPFPackageInfo?> GetWPFPackagesAsync(string gameBiz, CancellationToken ct = default)
+        => (await GetInstallMetadataAsync<WPFPackageInfo>(gameBiz, "getWPFPackages",
+            "wpf_packages", false, ct))?.FirstOrDefault(x => x.Game?.Id == HoYoPlayGameMap.GetApiGameId(gameBiz));
+
+    public static async Task<IReadOnlyList<Models.HoYoPlay.PkgVersionItem>> GetSingleFileResourcesAsync(
+        string gameBiz, GamePackageResourceInfo resource, IEnumerable<string>? languages = null,
+        CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(resource.ResListUrl)) return Array.Empty<Models.HoYoPlay.PkgVersionItem>();
+        var names = new List<string> { "pkg_version" };
+        foreach (var language in languages ?? Enumerable.Empty<string>())
+        {
+            var field = language.Trim().ToLowerInvariant() switch
+            {
+                "zh-cn" or "zh_cn" or "chinese" or "chinese(prc)" => "Audio_Chinese_pkg_version",
+                "en-us" or "en_us" or "english" or "english(us)" => "Audio_English(US)_pkg_version",
+                "ja-jp" or "ja_jp" or "japanese" => "Audio_Japanese_pkg_version",
+                "ko-kr" or "ko_kr" or "korean" => "Audio_Korean_pkg_version",
+                _ => null,
+            };
+            if (!string.IsNullOrWhiteSpace(field) && !names.Contains(field, StringComparer.OrdinalIgnoreCase))
+                names.Add(field);
+        }
+
+        var prefix = resource.ResListUrl.TrimEnd('/');
+        var result = new Dictionary<string, Models.HoYoPlay.PkgVersionItem>(StringComparer.OrdinalIgnoreCase);
+        foreach (var name in names)
+        {
+            ct.ThrowIfCancellationRequested();
+            try
+            {
+                using var request = new HttpRequestMessage(HttpMethod.Get, $"{prefix}/{Uri.EscapeDataString(name)}");
+                using var response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+                if (response.StatusCode == HttpStatusCode.NotFound) continue;
+                response.EnsureSuccessStatusCode();
+                await using var stream = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+                using var reader = new StreamReader(stream);
+                while (await reader.ReadLineAsync(ct).ConfigureAwait(false) is { } line)
+                {
+                    if (string.IsNullOrWhiteSpace(line)) continue;
+                    try
+                    {
+                        var item = JsonSerializer.Deserialize<Models.HoYoPlay.PkgVersionItem>(line, _jsonOptions);
+                        if (item is not null && !string.IsNullOrWhiteSpace(item.RemoteName))
+                            result[item.RemoteName] = item;
+                    }
+                    catch (JsonException) { Logger.Debug($"Ignoring malformed resource-list line in {name}.", "HoYoPlay"); }
+                }
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+            catch (Exception ex)
+            {
+                if (string.Equals(name, "pkg_version", StringComparison.OrdinalIgnoreCase))
+                    throw;
+                Logger.Warn($"GetSingleFileResources {name}: {ex.Message}", "HoYoPlay");
+            }
+        }
+        return result.Values.ToList();
+    }
 
     public static async Task<SophonPatchBuild?> GetSophonPatchBuildAsync(string gameBiz, GameBranchPackageInfo branch, CancellationToken ct = default)
     {

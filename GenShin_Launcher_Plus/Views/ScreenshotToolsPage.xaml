@@ -1,0 +1,91 @@
+﻿<UserControl x:Class="GenShin_Launcher_Plus.Views.ScreenshotToolsPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             mc:Ignorable="d" d:DesignHeight="600" d:DesignWidth="900">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <Border Grid.Row="0" Style="{StaticResource SubPageHeader}" Height="64">
+            <StackPanel Orientation="Horizontal">
+                <Button Style="{StaticResource IconButton}" Width="36" Height="36" Content="&#xE72B;"
+                        Foreground="#D9FFFFFF" Command="{Binding BackCommand}" ToolTip="返回"/>
+                <Border Width="36" Height="36" Background="{StaticResource ControlFillBrush}" CornerRadius="10" Margin="8,0,0,0">
+                    <TextBlock Text="&#xE722;" FontFamily="{StaticResource IconFont}" FontSize="16"
+                               Foreground="{DynamicResource AccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                </Border>
+                <TextBlock Text="截图工具与 HDR" FontSize="16" FontWeight="SemiBold"
+                           Foreground="{StaticResource TextFillBrush}" VerticalAlignment="Center" Margin="12,0,0,0"/>
+            </StackPanel>
+        </Border>
+
+        <Grid Grid.Row="1" Margin="24,18">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="1.1*"/>
+                <ColumnDefinition Width="1.6*"/>
+            </Grid.ColumnDefinitions>
+
+            <Border Grid.Column="0" Background="{StaticResource AppSurfaceBrush}" BorderBrush="#26FFFFFF" BorderThickness="1" CornerRadius="8" Padding="14" Margin="0,0,12,0">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+                    <TextBlock Text="图库目录" FontSize="16" FontWeight="SemiBold" Foreground="White"/>
+                    <ListBox Grid.Row="1" ItemsSource="{Binding Folders}" SelectedItem="{Binding SelectedFolder}" Margin="0,12,0,12"
+                             Background="{StaticResource AppSurfaceBrush}" BorderBrush="#26FFFFFF" Foreground="White">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <StackPanel Margin="4,5">
+                                    <TextBlock Text="{Binding DisplayName}" Foreground="White"/>
+                                    <TextBlock Text="{Binding FolderPath}" Foreground="#99FFFFFF" FontSize="11" TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock Text="{Binding StatusText}" Foreground="#99FFFFFF" FontSize="11"/>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                    <StackPanel Grid.Row="2" Orientation="Horizontal">
+                        <Button Content="添加目录" Click="AddFolder_Click" Padding="10,5" Margin="0,0,6,0"/>
+                        <Button Content="切换备份" Click="ToggleBackup_Click" Padding="10,5" Margin="0,0,6,0"/>
+                        <Button Content="移除配置" Click="RemoveFolder_Click" Padding="10,5"/>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto">
+                <StackPanel Margin="12,0,0,0">
+                    <TextBlock Text="主动捕获" FontSize="18" FontWeight="SemiBold" Foreground="White"/>
+                    <TextBlock Text="捕获只在用户点击按钮后执行，不注入游戏进程。" Foreground="#99FFFFFF" Margin="0,5,0,16"/>
+
+                    <TextBlock Text="保存格式" Foreground="#D9FFFFFF"/>
+                    <ComboBox ItemsSource="{Binding FormatOptions}" SelectedItem="{Binding SelectedFormat}" Margin="0,5,0,12"/>
+                    <TextBlock Text="质量（JPEG）" Foreground="#D9FFFFFF"/>
+                    <Slider Minimum="1" Maximum="100" Value="{Binding Quality}" TickFrequency="10" IsSnapToTickEnabled="False" Margin="0,5,0,12"/>
+                    <TextBlock Text="捕获目标" Foreground="#D9FFFFFF"/>
+                    <ComboBox ItemsSource="{Binding TargetOptions}" SelectedItem="{Binding SelectedTarget}" Margin="0,5,0,12"/>
+                    <CheckBox Content="请求 HDR（不支持时明确回退 SDR）" IsChecked="{Binding RequestHdr}" Foreground="#D9FFFFFF" Margin="0,0,0,7"/>
+                    <CheckBox Content="包含光标（当前后端保留设置，实际光标行为由系统捕获决定）" IsChecked="{Binding IncludeCursor}" Foreground="#D9FFFFFF" Margin="0,0,0,12"/>
+                    <TextBlock Text="输出目录" Foreground="#D9FFFFFF"/>
+                    <DockPanel Margin="0,5,0,16">
+                        <Button DockPanel.Dock="Right" Content="选择" Click="ChooseOutput_Click" Padding="10,4" Margin="6,0,0,0"/>
+                        <TextBox Text="{Binding OutputDirectory, UpdateSourceTrigger=PropertyChanged}" Padding="7,0"/>
+                    </DockPanel>
+
+                    <TextBlock Text="{Binding HdrSupportText}" Foreground="#FFCB57" TextWrapping="Wrap" Margin="0,0,0,16"/>
+                    <StackPanel Orientation="Horizontal">
+                        <Button Content="保存设置" Click="SaveSettings_Click" Padding="12,6" Margin="0,0,6,0"/>
+                        <Button Content="立即捕获" Click="Capture_Click" Padding="12,6" Margin="0,0,6,0"/>
+                        <Button Content="批量转换图片" Click="Convert_Click" Padding="12,6" Margin="0,0,6,0"/>
+                        <Button Content="取消转换" Click="CancelConvert_Click" Padding="12,6"/>
+                    </StackPanel>
+                    <TextBlock Text="{Binding StatusText}" Foreground="#D9FFFFFF" TextWrapping="Wrap" Margin="0,16,0,0"/>
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+    </Grid>
+</UserControl>

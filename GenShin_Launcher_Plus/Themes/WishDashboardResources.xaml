@@ -1,0 +1,44 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:controls="clr-namespace:GenShin_Launcher_Plus.Controls">
+
+  <Style TargetType="ScrollViewer" BasedOn="{StaticResource DarkScrollViewer}"/>
+  <SolidColorBrush x:Key="WishGold" Color="#FFFFB52E"/>
+  <SolidColorBrush x:Key="WishPurple" Color="#FFE17DF2"/>
+  <SolidColorBrush x:Key="WishBlue" Color="#FF69B9FF"/>
+  <Style x:Key="WishToggle" TargetType="ToggleButton">
+   <Setter Property="Foreground" Value="{StaticResource TextFillBrush}"/><Setter Property="Background" Value="#18FFFFFF"/>
+   <Setter Property="Padding" Value="12,7"/><Setter Property="BorderThickness" Value="0"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ToggleButton">
+    <Border x:Name="Surface" Background="{TemplateBinding Background}" CornerRadius="4" Padding="{TemplateBinding Padding}">
+     <Grid><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/><Border x:Name="Indicator" Height="2" Width="20" Background="{DynamicResource AccentBrush}" VerticalAlignment="Bottom" Margin="0,0,0,-6" Visibility="Collapsed"/></Grid>
+    </Border><ControlTemplate.Triggers><Trigger Property="IsChecked" Value="True"><Setter TargetName="Surface" Property="Background" Value="#30FFFFFF"/><Setter TargetName="Indicator" Property="Visibility" Value="Visible"/></Trigger><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Surface" Property="Background" Value="#38FFFFFF"/></Trigger><Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.45"/></Trigger><Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Surface" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/><Setter TargetName="Surface" Property="BorderThickness" Value="1"/></Trigger></ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <Style x:Key="WishFlyout" TargetType="Border"><Setter Property="Background" Value="#F225303C"/><Setter Property="BorderBrush" Value="#35FFFFFF"/><Setter Property="BorderThickness" Value="1"/><Setter Property="CornerRadius" Value="8"/><Setter Property="Padding" Value="16"/></Style>
+  <DataTemplate x:Key="HistoryRow">
+   <Grid Height="30" Margin="0,1" ToolTip="{Binding Tooltip}">
+    <Grid.ColumnDefinitions><ColumnDefinition Width="32"/><ColumnDefinition Width="*"/><ColumnDefinition Width="44"/><ColumnDefinition Width="42"/></Grid.ColumnDefinitions>
+    <Border Width="26" Height="26" CornerRadius="4" Background="#20FFFFFF"><Grid><TextBlock Text="{Binding Initial}" Foreground="#99FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center"/><controls:CachedWishImage Url="{Binding Icon}" Stretch="UniformToFill"/></Grid></Border>
+    <Grid Grid.Column="1"><Grid.ColumnDefinitions><ColumnDefinition Width="{Binding BarWidth}"/><ColumnDefinition Width="{Binding EmptyWidth}"/></Grid.ColumnDefinitions><Border Background="{Binding BarBrush}" Margin="0,3"/><TextBlock Grid.ColumnSpan="2" Text="{Binding Name}" Foreground="{StaticResource TextFillBrush}" VerticalAlignment="Center" Margin="5,0" TextTrimming="CharacterEllipsis"/></Grid>
+    <TextBlock Grid.Column="2" Text="{Binding UpText}" Foreground="{StaticResource WishGold}" FontSize="10" FontStyle="Italic" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+    <TextBlock Grid.Column="3" Text="{Binding PullText}" Foreground="{StaticResource TextFillSecondaryBrush}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+   </Grid>
+  </DataTemplate>
+
+<DataTemplate x:Key="WishPoolCardTemplate">
+      <Border Width="{Binding DataContext.CardWidth, RelativeSource={RelativeSource AncestorType=UserControl}}" MinHeight="490" Background="#66303848" CornerRadius="8" Padding="12,10" Margin="0,0,10,8" Visibility="{Binding IsVisible, Converter={StaticResource BoolToVis}}">
+       <StackPanel>
+        <DockPanel><TextBlock DockPanel.Dock="Right" Text="{Binding Count}" Foreground="{StaticResource TextFillSecondaryBrush}" FontSize="16"/><TextBlock Text="{Binding Name}" Foreground="{StaticResource TextFillBrush}" FontSize="16" TextTrimming="CharacterEllipsis" ToolTip="{Binding Account}"/></DockPanel>
+        <TextBlock Text="{Binding Range}" Foreground="{StaticResource TextFillSecondaryBrush}" FontSize="10" Margin="0,6,0,8"/>
+        <Border Height="1" Background="#20FFFFFF" Margin="0,0,0,6"/>
+        <DockPanel Margin="0,2"><TextBlock Text="{Binding Average}" DockPanel.Dock="Right" Foreground="#FF45BE91"/><TextBlock Text="平均抽数" Foreground="#FF45BE91" ToolTip="仅计算两次最高稀有度出货之间的完整本地区间，排除最早的不完整区间"/></DockPanel>
+        <DockPanel Margin="0,2"><TextBlock Text="{Binding HighestStat}" DockPanel.Dock="Right" Foreground="{StaticResource WishGold}"/><TextBlock Text="{Binding HighestLabel}" Foreground="{StaticResource WishGold}"/></DockPanel>
+        <DockPanel Margin="0,2"><TextBlock Text="{Binding MiddleStat}" DockPanel.Dock="Right" Foreground="{StaticResource WishPurple}"/><TextBlock Text="{Binding MiddleLabel}" Foreground="{StaticResource WishPurple}"/></DockPanel>
+        <DockPanel Margin="0,2" Visibility="{Binding HasLowestRank, Converter={StaticResource BoolToVis}}"><TextBlock Text="{Binding LowestStat}" DockPanel.Dock="Right" Foreground="{StaticResource WishBlue}"/><TextBlock Text="{Binding LowestLabel}" Foreground="{StaticResource WishBlue}"/></DockPanel>
+        <UniformGrid Columns="2" Margin="0,10,0,10"><RadioButton Content="{Binding HighestTab}" Foreground="{StaticResource WishGold}" Style="{StaticResource WishToggle}" IsChecked="{Binding ShowHighest, Mode=TwoWay}" AutomationProperties.Name="最高稀有度记录"/><RadioButton Content="{Binding MiddleTab}" Foreground="{StaticResource WishPurple}" Style="{StaticResource WishToggle}" IsChecked="{Binding ShowMiddle, Mode=TwoWay}" AutomationProperties.Name="次高稀有度记录"/></UniformGrid>
+        <ContentControl Content="{Binding Pity}" ContentTemplate="{StaticResource HistoryRow}" Margin="0,0,0,2"/>
+        <ItemsControl ItemsSource="{Binding History}" ItemTemplate="{StaticResource HistoryRow}"/>
+        <TextBlock Text="暂无该稀有度出货记录" Foreground="{StaticResource TextFillTertiaryBrush}" Margin="0,12" Visibility="{Binding HasHistory, Converter={StaticResource BoolToVis}, ConverterParameter=Invert}"/>
+       </StackPanel>
+      </Border>
+</DataTemplate>
+</ResourceDictionary>

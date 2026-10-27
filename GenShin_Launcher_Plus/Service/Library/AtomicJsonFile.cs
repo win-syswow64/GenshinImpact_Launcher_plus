@@ -1,12 +1,14 @@
 using System;
 using System.IO;
+using GenShin_Launcher_Plus.Service.Shell;
 using Newtonsoft.Json;
 
 namespace GenShin_Launcher_Plus.Service.Library;
 
 internal static class AtomicJsonFile
 {
-    public static string Root => Path.Combine(AppContext.BaseDirectory, "UserData", "Library");
+    /// <summary>Follows the resolved user data root, so a migrated location is used immediately.</summary>
+    public static string Root => Path.Combine(UserDataLocation.Resolve(), "Library");
 
     public static string Read(string path)
     {

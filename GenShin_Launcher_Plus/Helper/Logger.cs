@@ -28,7 +28,10 @@ namespace GenShin_Launcher_Plus.Helper
         private const string DateFormat = "yyyy-MM-dd";
 
         private static readonly object _lock = new();
-        private static LogLevel _fileThreshold = LogLevel.Make;
+        private static LogLevel _fileThreshold = Core.TestBuildSettings.Enabled ? LogLevel.Debug : LogLevel.Make;
+        internal static string DirectoryPath => Core.TestBuildSettings.Enabled
+            ? Path.Combine(AppContext.BaseDirectory, LogDir)
+            : LogDir;
 
         /// <summary>
         /// Set the minimum level written to the log file. Default is Make.
@@ -56,6 +59,8 @@ namespace GenShin_Launcher_Plus.Helper
             var levelStr = level.ToString().ToUpperInvariant().PadRight(5);
             var tagStr = string.IsNullOrEmpty(tag) ? "" : $"[{tag}] ";
             var line = $"[{timestamp:yyyy-MM-dd HH:mm:ss.fff}] [{levelStr}] {tagStr}{message}";
+            if (Core.TestBuildSettings.Enabled)
+                line = new Service.Update.LogRedactor().Redact(line).Text;
 
             // Always write to Debug output when a debugger is attached
             System.Diagnostics.Debug.WriteLine(line);
@@ -67,9 +72,9 @@ namespace GenShin_Launcher_Plus.Helper
             {
                 try
                 {
-                    Directory.CreateDirectory(LogDir);
+                    Directory.CreateDirectory(DirectoryPath);
                     var fileName = $"{timestamp.ToString(DateFormat)}.log";
-                    var filePath = Path.Combine(LogDir, fileName);
+                    var filePath = Path.Combine(DirectoryPath, fileName);
                     File.AppendAllText(filePath, line + Environment.NewLine);
                     CleanOldLogs();
                 }
@@ -84,7 +89,7 @@ namespace GenShin_Launcher_Plus.Helper
         {
             try
             {
-                var files = Directory.GetFiles(LogDir, "*.log")
+                var files = Directory.GetFiles(DirectoryPath, "*.log")
                     .OrderByDescending(f => f)
                     .ToList();
 

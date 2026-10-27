@@ -1,0 +1,248 @@
+﻿<UserControl x:Class="GenShin_Launcher_Plus.Views.FeaturePreviewPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             KeyDown="Page_KeyDown">
+    <UserControl.Resources>
+        <!-- Shared shell for one control row: label column, control column, hint line. -->
+        <Style x:Key="PreviewRow" TargetType="Grid">
+            <Setter Property="Margin" Value="0,0,0,12"/>
+        </Style>
+
+        <Style x:Key="RowLabel" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{StaticResource TextFillSecondaryBrush}"/>
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Margin" Value="0,0,14,0"/>
+        </Style>
+
+        <Style x:Key="HintText" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{StaticResource TextFillTertiaryBrush}"/>
+            <Setter Property="FontSize" Value="10.5"/>
+            <Setter Property="FontFamily" Value="{StaticResource MonoFont}"/>
+            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+            <Setter Property="Margin" Value="0,5,0,0"/>
+        </Style>
+
+        <DataTemplate x:Key="TplNote">
+            <Grid Style="{StaticResource PreviewRow}">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="190"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <TextBlock Text="{Binding Label}" Style="{StaticResource RowLabel}"/>
+                <StackPanel Grid.Column="1">
+                    <TextBlock Text="{Binding Value}" Foreground="{StaticResource TextFillBrush}" FontSize="13" TextWrapping="Wrap"/>
+                    <TextBlock Text="{Binding HintLine}" Style="{StaticResource HintText}" Visibility="{Binding HasHint, Converter={StaticResource BoolToVis}}"/>
+                </StackPanel>
+            </Grid>
+        </DataTemplate>
+
+        <DataTemplate x:Key="TplInput">
+            <Grid Style="{StaticResource PreviewRow}">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="190"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <TextBlock Text="{Binding Label}" Style="{StaticResource RowLabel}"/>
+                <StackPanel Grid.Column="1">
+                    <TextBox Style="{StaticResource InputTextBox}" Text="{Binding Value}" IsEnabled="False" AutomationProperties.Name="{Binding Label}"/>
+                    <TextBlock Text="{Binding HintLine}" Style="{StaticResource HintText}" Visibility="{Binding HasHint, Converter={StaticResource BoolToVis}}"/>
+                </StackPanel>
+            </Grid>
+        </DataTemplate>
+
+        <DataTemplate x:Key="TplNumber">
+            <Grid Style="{StaticResource PreviewRow}">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="190"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <TextBlock Text="{Binding Label}" Style="{StaticResource RowLabel}"/>
+                <StackPanel Grid.Column="1">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBox Style="{StaticResource InputTextBox}" Text="{Binding Value}" Width="110" IsEnabled="False" AutomationProperties.Name="{Binding Label}"/>
+                        <TextBlock Text="{Binding Unit}" Foreground="{StaticResource TextFillSecondaryBrush}" FontSize="12.5" VerticalAlignment="Center" Margin="10,0,0,0"/>
+                    </StackPanel>
+                    <TextBlock Text="{Binding HintLine}" Style="{StaticResource HintText}" Visibility="{Binding HasHint, Converter={StaticResource BoolToVis}}"/>
+                </StackPanel>
+            </Grid>
+        </DataTemplate>
+
+        <DataTemplate x:Key="TplPath">
+            <Grid Style="{StaticResource PreviewRow}">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="190"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <TextBlock Text="{Binding Label}" Style="{StaticResource RowLabel}"/>
+                <StackPanel Grid.Column="1">
+                    <Grid>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                        <TextBox Grid.Column="0" Style="{StaticResource InputTextBox}" Text="{Binding Value}" IsReadOnly="True" IsEnabled="False" AutomationProperties.Name="{Binding Label}"/>
+                        <Button Grid.Column="1" Content="浏览" Style="{StaticResource SecondaryButton}" Margin="8,0,0,0" IsEnabled="False"/>
+                    </Grid>
+                    <TextBlock Text="{Binding HintLine}" Style="{StaticResource HintText}" Visibility="{Binding HasHint, Converter={StaticResource BoolToVis}}"/>
+                </StackPanel>
+            </Grid>
+        </DataTemplate>
+
+        <DataTemplate x:Key="TplCombo">
+            <Grid Style="{StaticResource PreviewRow}">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="190"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <TextBlock Text="{Binding Label}" Style="{StaticResource RowLabel}"/>
+                <StackPanel Grid.Column="1">
+                    <ComboBox Style="{StaticResource DarkComboBox}" ItemsSource="{Binding Options}" SelectedIndex="0" IsEnabled="False"
+                              HorizontalAlignment="Left" MinWidth="220" AutomationProperties.Name="{Binding Label}"/>
+                    <TextBlock Text="{Binding HintLine}" Style="{StaticResource HintText}" Visibility="{Binding HasHint, Converter={StaticResource BoolToVis}}"/>
+                </StackPanel>
+            </Grid>
+        </DataTemplate>
+
+        <DataTemplate x:Key="TplToggle">
+            <Grid Style="{StaticResource PreviewRow}">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="190"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <TextBlock Text="{Binding Label}" Style="{StaticResource RowLabel}"/>
+                <StackPanel Grid.Column="1">
+                    <CheckBox Style="{StaticResource ToggleSwitch}" IsEnabled="False" IsChecked="False" Content="关闭" AutomationProperties.Name="{Binding Label}"/>
+                    <TextBlock Text="{Binding HintLine}" Style="{StaticResource HintText}" Visibility="{Binding HasHint, Converter={StaticResource BoolToVis}}"/>
+                </StackPanel>
+            </Grid>
+        </DataTemplate>
+
+        <DataTemplate x:Key="TplSlider">
+            <Grid Style="{StaticResource PreviewRow}">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="190"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <StackPanel>
+                    <TextBlock Text="{Binding Label}" Style="{StaticResource RowLabel}"/>
+                    <TextBlock Text="{Binding HintLine}" Style="{StaticResource HintText}" Visibility="{Binding HasHint, Converter={StaticResource BoolToVis}}"/>
+                </StackPanel>
+                <Slider Grid.Column="1" Minimum="{Binding Minimum}" Maximum="{Binding Maximum}" Value="{Binding Step}" TickFrequency="{Binding Step}"
+                        IsEnabled="False" VerticalAlignment="Center" AutomationProperties.Name="{Binding Label}" Margin="0,6,12,0"/>
+                <TextBlock Grid.Column="2" VerticalAlignment="Center" Margin="0,6,0,0">
+                    <Run Text="{Binding Value}" Foreground="{StaticResource TextFillBrush}" FontSize="13"/>
+                    <Run Text="{Binding Unit}" Foreground="{StaticResource TextFillTertiaryBrush}" FontSize="11"/>
+                </TextBlock>
+            </Grid>
+        </DataTemplate>
+
+        <DataTemplate x:Key="TplSwatch">
+            <Grid Style="{StaticResource PreviewRow}">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="190"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <TextBlock Text="{Binding Label}" Style="{StaticResource RowLabel}"/>
+                <StackPanel Grid.Column="1">
+                    <ItemsControl ItemsSource="{Binding Options}">
+                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Width="26" Height="26" CornerRadius="7" Background="{Binding}" BorderBrush="{StaticResource ControlStrokeSecondaryBrush}" BorderThickness="1" Margin="0,0,8,0"/>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBlock Text="{Binding HintLine}" Style="{StaticResource HintText}" Visibility="{Binding HasHint, Converter={StaticResource BoolToVis}}"/>
+                </StackPanel>
+            </Grid>
+        </DataTemplate>
+
+        <DataTemplate x:Key="TplAction">
+            <Grid Style="{StaticResource PreviewRow}">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="190"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <TextBlock Text="{Binding Label}" Style="{StaticResource RowLabel}"/>
+                <StackPanel Grid.Column="1">
+                    <Button Content="{Binding Label}" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Left" IsEnabled="False" AutomationProperties.Name="{Binding Label}"/>
+                    <TextBlock Text="{Binding HintLine}" Style="{StaticResource HintText}" Visibility="{Binding HasHint, Converter={StaticResource BoolToVis}}"/>
+                </StackPanel>
+            </Grid>
+        </DataTemplate>
+
+        <DataTemplate x:Key="TplPrimaryAction">
+            <Grid Style="{StaticResource PreviewRow}">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="190"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <TextBlock Text="{Binding Label}" Style="{StaticResource RowLabel}"/>
+                <StackPanel Grid.Column="1">
+                    <Button Content="{Binding Label}" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Left" IsEnabled="False" AutomationProperties.Name="{Binding Label}"/>
+                    <TextBlock Text="{Binding HintLine}" Style="{StaticResource HintText}" Visibility="{Binding HasHint, Converter={StaticResource BoolToVis}}"/>
+                </StackPanel>
+            </Grid>
+        </DataTemplate>
+
+        <DataTemplate x:Key="TplList">
+            <Grid Style="{StaticResource PreviewRow}">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="190"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <TextBlock Text="{Binding Label}" Style="{StaticResource RowLabel}" VerticalAlignment="Top" Margin="0,6,14,0"/>
+                <StackPanel Grid.Column="1">
+                    <Border Background="{StaticResource ControlFillInputBrush}" BorderBrush="{StaticResource ControlStrokeBrush}" BorderThickness="1" CornerRadius="6" Padding="4">
+                        <ItemsControl ItemsSource="{Binding Samples}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border BorderBrush="{StaticResource ControlStrokeDividerBrush}" BorderThickness="0,0,0,1" Padding="10,8">
+                                        <TextBlock Text="{Binding}" Foreground="{StaticResource TextFillBrush}" FontSize="12.5"/>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </Border>
+                    <TextBlock Text="{Binding HintLine}" Style="{StaticResource HintText}" Visibility="{Binding HasHint, Converter={StaticResource BoolToVis}}"/>
+                </StackPanel>
+            </Grid>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <!-- Left-anchored: MaxWidth alone would centre the whole page, dragging the
+             back affordance away from the left edge. -->
+        <StackPanel Margin="28,24,28,32" MaxWidth="1040" HorizontalAlignment="Left">
+            <!-- Header -->
+            <Grid>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <Button Grid.Column="0" Style="{StaticResource IconButton}" Content="&#xE72B;" Command="{Binding BackCommand}" ToolTip="返回（Esc）" AutomationProperties.Name="返回" VerticalAlignment="Top"/>
+                <StackPanel Grid.Column="1" Margin="14,0,16,0">
+                    <TextBlock Text="功能界面预览 / FEATURE MOCKUP" Style="{StaticResource EyebrowText}"/>
+                    <TextBlock Text="{Binding Title}" Foreground="White" FontSize="28" FontWeight="SemiBold" Margin="0,6,0,8"/>
+                    <TextBlock Text="{Binding Summary}" Foreground="{StaticResource TextFillSecondaryBrush}" TextWrapping="Wrap"/>
+                </StackPanel>
+                <Border Grid.Column="2" Style="{StaticResource ChipBorder}" VerticalAlignment="Top" Background="#33FFCB57" BorderBrush="#66FFCB57">
+                    <TextBlock Text="{Binding StatusText}" Foreground="#FFCB57" FontSize="11.5"/>
+                </Border>
+            </Grid>
+
+            <Border Background="{StaticResource AppRaisedBrush}" BorderBrush="{StaticResource ControlStrokeBrush}" BorderThickness="1" CornerRadius="10" Padding="16,13" Margin="0,20,0,20">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="&#xE946;" FontFamily="{StaticResource IconFont}" FontSize="15" Foreground="#FFCB57" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                    <TextBlock Text="{Binding NoticeText}" Foreground="{StaticResource TextFillSecondaryBrush}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Border>
+
+            <!-- Sections -->
+            <ItemsControl ItemsSource="{Binding Sections}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Border Style="{StaticResource SubPageSurface}" Margin="0,0,0,16">
+                            <StackPanel>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                                    <Border Width="3" Height="15" CornerRadius="2" Background="{DynamicResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                    <TextBlock Text="{Binding Title}" Foreground="White" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                </StackPanel>
+                                <TextBlock Text="{Binding Caption}" Foreground="{StaticResource TextFillTertiaryBrush}" FontSize="11.5" Margin="13,0,0,16" TextWrapping="Wrap"/>
+
+                                <ItemsControl ItemsSource="{Binding Controls}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <ContentControl Content="{Binding}">
+                                                <ContentControl.Style>
+                                                    <Style TargetType="ContentControl">
+                                                        <Setter Property="ContentTemplate" Value="{StaticResource TplNote}"/>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding KindName}" Value="Note"><Setter Property="ContentTemplate" Value="{StaticResource TplNote}"/></DataTrigger>
+                                                            <DataTrigger Binding="{Binding KindName}" Value="Input"><Setter Property="ContentTemplate" Value="{StaticResource TplInput}"/></DataTrigger>
+                                                            <DataTrigger Binding="{Binding KindName}" Value="Number"><Setter Property="ContentTemplate" Value="{StaticResource TplNumber}"/></DataTrigger>
+                                                            <DataTrigger Binding="{Binding KindName}" Value="Path"><Setter Property="ContentTemplate" Value="{StaticResource TplPath}"/></DataTrigger>
+                                                            <DataTrigger Binding="{Binding KindName}" Value="Combo"><Setter Property="ContentTemplate" Value="{StaticResource TplCombo}"/></DataTrigger>
+                                                            <DataTrigger Binding="{Binding KindName}" Value="Toggle"><Setter Property="ContentTemplate" Value="{StaticResource TplToggle}"/></DataTrigger>
+                                                            <DataTrigger Binding="{Binding KindName}" Value="Slider"><Setter Property="ContentTemplate" Value="{StaticResource TplSlider}"/></DataTrigger>
+                                                            <DataTrigger Binding="{Binding KindName}" Value="Swatch"><Setter Property="ContentTemplate" Value="{StaticResource TplSwatch}"/></DataTrigger>
+                                                            <DataTrigger Binding="{Binding KindName}" Value="Action"><Setter Property="ContentTemplate" Value="{StaticResource TplAction}"/></DataTrigger>
+                                                            <DataTrigger Binding="{Binding KindName}" Value="PrimaryAction"><Setter Property="ContentTemplate" Value="{StaticResource TplPrimaryAction}"/></DataTrigger>
+                                                            <DataTrigger Binding="{Binding KindName}" Value="List"><Setter Property="ContentTemplate" Value="{StaticResource TplList}"/></DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </ContentControl.Style>
+                                            </ContentControl>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

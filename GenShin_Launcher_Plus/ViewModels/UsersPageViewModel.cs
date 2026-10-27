@@ -47,9 +47,10 @@ namespace GenShin_Launcher_Plus.ViewModels
                     DialogHelper.ShowWarning(languages.SaveAccountErr, languages.Error);
                     return;
                 }
-                Directory.CreateDirectory("UserData");
+                var userDataRoot = Service.Shell.UserDataLocation.Resolve();
+                Directory.CreateDirectory(userDataRoot);
                 var fileName = Service.UserDataService.BuildAccountFileName(App.Current.DataModel.ActiveGameBiz, accountName);
-                File.WriteAllText(Path.Combine(Directory.GetCurrentDirectory(), "UserData", fileName), userdata);
+                File.WriteAllText(Path.Combine(userDataRoot, fileName), userdata);
                 App.Current.NoticeOverAllBase.UserLists = UserDataService.ReadUserList();
                 RemoveThisPage();
             }

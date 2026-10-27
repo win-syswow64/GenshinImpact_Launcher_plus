@@ -26,6 +26,8 @@ public sealed class GameServerSwitchService
     {
         var current = _session.Data.ActiveBiz;
         var target = new GameBiz(targetGameBiz);
+        if (GameInstallCoordinator.Shared.HasActiveTaskForProduct(target.Game))
+            return ServerSwitchResult.Invalid("该游戏仍有安装任务正在运行，请先暂停或等待任务结束。");
         if (!target.IsKnown() || !string.Equals(current.Game, target.Game, StringComparison.OrdinalIgnoreCase))
             return ServerSwitchResult.Invalid("目标服务器无效。");
 

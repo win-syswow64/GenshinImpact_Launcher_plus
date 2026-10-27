@@ -14,6 +14,29 @@ using GenShin_Launcher_Plus.Converters;
 // user configuration, querying APIs or launching a game.
 internal static class UiPreview
 {
+    /// <summary>
+    /// Creates the application resources the shipped XAML resolves against: the
+    /// design system dictionary plus the converters used by bindings. The preview
+    /// harness and the layout dump both build the shell this way so they render the
+    /// same tree as the launcher.
+    /// </summary>
+    internal static Application CreateApplication()
+    {
+        var app = new Application
+        {
+            // Closing one rendered window must not tear the application (and with it
+            // the merged design system) down before the remaining previews run.
+            ShutdownMode = ShutdownMode.OnExplicitShutdown,
+        };
+        app.Resources.MergedDictionaries.Add(new ResourceDictionary
+        {
+            Source = new Uri("pack://application:,,,/GenShin_Launcher_Plus;component/Themes/HoyoPlayTheme.xaml"),
+        });
+        app.Resources["BoolToVis"] = new BoolToVisibilityConverter();
+        app.Resources["IndexEquals"] = new IndexEqualsConverter();
+        return app;
+    }
+
     public static int Run(string root)
     {
         Exception? error = null;
@@ -21,13 +44,7 @@ internal static class UiPreview
         {
             try
             {
-                var app = new Application();
-                app.Resources.MergedDictionaries.Add(new ResourceDictionary
-                {
-                    Source = new Uri("pack://application:,,,/GenShin_Launcher_Plus;component/Themes/WinUI3Theme.xaml"),
-                });
-                app.Resources["BoolToVis"] = new BoolToVisibilityConverter();
-                app.Resources["IndexEquals"] = new IndexEqualsConverter();
+                var app = CreateApplication();
                 var output = Path.Combine(root, "artifacts", "review-20260912", "ui");
                 Directory.CreateDirectory(output);
                 foreach (var width in new[] { 700, 910, 1210 })
@@ -51,6 +68,7 @@ internal static class UiPreview
                             InstallStatusTitle = "正在预下载", InstallDetailText = "2.1 GB / 8.4 GB · 12 MB/s",
                             InstallControlText = "暂停", CanToggleInstallPause = true,
                             InstallService = new { ProgressText = "25%", ProgressPercent = 25.0 },
+                            ShowGameNews = true,
                             DisplayedGameNews = new[] { new { Title = "版本更新公告与活动说明", Date = "09-12" } },
                             IsAnnouncementNewsSelected = true,
                         },

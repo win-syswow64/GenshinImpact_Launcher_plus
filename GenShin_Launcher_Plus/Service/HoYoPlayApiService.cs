@@ -63,6 +63,103 @@ public static partial class HoYoPlayApiService
         }
     }
 
+    public static async Task<GameDXConfig?> GetDXConfigAsync(string gameBiz, IReadOnlyList<GPUInfo>? gpuInfo = null,
+        CancellationToken ct = default)
+    {
+        var configs = await GetDXConfigsAsync(gameBiz, gpuInfo, ct).ConfigureAwait(false);
+        return configs.FirstOrDefault(x => string.Equals(x.Game?.Id, HoYoPlayGameMap.GetApiGameId(gameBiz), StringComparison.OrdinalIgnoreCase))
+            ?? configs.FirstOrDefault();
+    }
+
+    public static async Task<List<GameDXConfig>> GetDXConfigsAsync(string gameBiz,
+        IReadOnlyList<GPUInfo>? gpuInfo = null, CancellationToken ct = default)
+    {
+        var launcherId = HoYoPlayGameMap.GetLauncherId(gameBiz);
+        var gameId = HoYoPlayGameMap.GetApiGameId(gameBiz);
+        if (launcherId == null || gameId == null) return new List<GameDXConfig>();
+        try
+        {
+            var url = $"{HoYoPlayGameMap.GetApiBaseUrl(gameBiz)}getDXConfigs?launcher_id={Uri.EscapeDataString(launcherId)}&language=zh-cn";
+            var requestModel = new GetDXConfigsRequest
+            {
+                LauncherId = launcherId,
+                GameIds = new List<string> { gameId },
+                Language = "zh-cn",
+                GpuInfo = gpuInfo?.ToList() ?? new List<GPUInfo>(),
+            };
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeout.CancelAfter(MetadataRequestTimeout);
+            using var request = new HttpRequestMessage(HttpMethod.Post, url)
+            {
+                Content = new StringContent(JsonSerializer.Serialize(requestModel, _jsonOptions), System.Text.Encoding.UTF8, "application/json"),
+            };
+            using var response = await _httpClient.SendAsync(request, timeout.Token).ConfigureAwait(false);
+            response.EnsureSuccessStatusCode();
+            var json = await response.Content.ReadAsStringAsync(timeout.Token).ConfigureAwait(false);
+            var parsed = JsonSerializer.Deserialize<HoYoApiResponse<GetDXConfigsResponse>>(json, _jsonOptions);
+            return parsed?.Retcode == 0 ? parsed.Data?.DXConfigs ?? new List<GameDXConfig>() : new List<GameDXConfig>();
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (Exception ex)
+        {
+            Logger.Warn($"GetDXConfigs: {ex.Message}", "HoYoPlay");
+            return new List<GameDXConfig>();
+        }
+    }
+
+    public static async Task<GameAvailabilityInfo?> GetGameAvailabilityAsync(string gameBiz, CancellationToken ct = default)
+    {
+        var launcherId = HoYoPlayGameMap.GetLauncherId(gameBiz);
+        var gameId = HoYoPlayGameMap.GetApiGameId(gameBiz);
+        if (launcherId == null || gameId == null) return null;
+        var contentBiz = gameBiz.EndsWith("_bilibili", StringComparison.OrdinalIgnoreCase)
+            ? $"{gameBiz[..^"_bilibili".Length]}_cn" : gameBiz;
+        try
+        {
+            var contentLauncherId = HoYoPlayGameMap.GetLauncherId(contentBiz) ?? launcherId;
+            var contentGameId = HoYoPlayGameMap.GetApiGameId(contentBiz) ?? gameId;
+            var url = $"{HoYoPlayGameMap.GetApiBaseUrl(contentBiz)}getGames?launcher_id={Uri.EscapeDataString(contentLauncherId)}&language=zh-cn";
+            var json = await GetStringAsync(url, MetadataRequestTimeout, ct).ConfigureAwait(false);
+            var response = JsonSerializer.Deserialize<HoYoApiResponse<GameInfoResponse>>(json, _jsonOptions);
+            var game = response?.Retcode == 0
+                ? response.Data?.Games?.FirstOrDefault(x => string.Equals(x.Id, contentGameId, StringComparison.OrdinalIgnoreCase))
+                : null;
+            if (game == null) return null;
+            var status = game.DisplayStatus ?? "";
+            var available = status.Equals("LAUNCHER_GAME_DISPLAY_STATUS_AVAILABLE", StringComparison.OrdinalIgnoreCase);
+            var comingSoon = status.Equals("LAUNCHER_GAME_DISPLAY_STATUS_COMING_SOON", StringComparison.OrdinalIgnoreCase);
+            var reservation = status.Equals("LAUNCHER_GAME_DISPLAY_STATUS_RESERVATION_ENABLED", StringComparison.OrdinalIgnoreCase);
+            return new GameAvailabilityInfo(gameBiz, status, game.Reservation?.Link,
+                game.Display?.Introduction, available, comingSoon, reservation);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (Exception ex)
+        {
+            Logger.Warn($"GetGames: {ex.Message}", "HoYoPlay");
+            return null;
+        }
+    }
+
+    public static async Task<GameReservationContent?> GetGameReservationContentAsync(string gameBiz, CancellationToken ct = default)
+    {
+        var launcherId = HoYoPlayGameMap.GetLauncherId(gameBiz);
+        var gameId = HoYoPlayGameMap.GetApiGameId(gameBiz);
+        if (launcherId == null || gameId == null) return null;
+        try
+        {
+            var url = $"{HoYoPlayGameMap.GetApiBaseUrl(gameBiz)}getGameReservationContent?launcher_id={Uri.EscapeDataString(launcherId)}&language=zh-cn&game_id={Uri.EscapeDataString(gameId)}";
+            var json = await GetStringAsync(url, MetadataRequestTimeout, ct).ConfigureAwait(false);
+            var response = JsonSerializer.Deserialize<HoYoApiResponse<GameReservationContent>>(json, _jsonOptions);
+            return response?.Retcode == 0 ? response.Data : null;
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (Exception ex)
+        {
+            Logger.Warn($"GetGameReservationContent: {ex.Message}", "HoYoPlay");
+            return null;
+        }
+    }
+
     public static async Task<GamePackageInfo?> GetGamePackageAsync(string gameBiz, CancellationToken ct = default)
     {
         try
@@ -162,32 +259,9 @@ public static partial class HoYoPlayApiService
             var url = $"{baseUrl}getGameContent?launcher_id={launcherId}&language=zh-cn&game_id={gameId}";
             Logger.Debug($"Fetching official game content: {url}", "HoYoPlay");
             var json = await GetStringAsync(url, ContentRequestTimeout, CancellationToken.None).ConfigureAwait(false);
-            var response = JsonSerializer.Deserialize<HoYoApiResponse<GameContentResponse>>(json, _jsonOptions);
-            if (response?.Retcode != 0)
-            {
-                Logger.Warn($"GetGameContent error: {response?.Retcode} {response?.Message}", "HoYoPlay");
-                return new GameLauncherContent();
-            }
-
-            var content = response.Data?.Content;
-            var items = (content?.Posts ?? new List<GameContentPost>())
-                .Where(x => !string.IsNullOrWhiteSpace(x.Title) && IsSafeNewsLink(x.Link))
-                .Select(x => new GameNewsItem
-                {
-                    Title = x.Title!.Trim(),
-                    Link = x.Link!.Trim(),
-                    Date = x.Date?.Trim() ?? "",
-                    Category = GetNewsCategory(x.Type),
-                })
-                .ToList();
-
-            var banners = (content?.Banners ?? new List<GameContentBanner>())
-                .Select(x => x.Image)
-                .Where(x => x != null && IsSafeImageUrl(x.Url) && IsSafeNewsLink(x.Link))
-                .Select(x => new GameBannerItem { ImageUrl = x!.Url!.Trim(), Link = x.Link!.Trim() })
-                .ToList();
-
-            var result = new GameLauncherContent { Banners = banners, News = items };
+            var result = ParseGameLauncherContent(json);
+            var banners = result.Banners;
+            var items = result.News;
             // Do not cache an empty response: the home-page retry action must
             // be able to recover immediately from a transient edge response.
             if (banners.Count > 0 || items.Count > 0)
@@ -201,6 +275,33 @@ public static partial class HoYoPlayApiService
                 ? stale.Content
                 : new GameLauncherContent();
         }
+    }
+
+    /// <summary>Parses and filters official content without making a network request.</summary>
+    public static GameLauncherContent ParseGameLauncherContent(string json)
+    {
+        try
+        {
+            var response = JsonSerializer.Deserialize<HoYoApiResponse<GameContentResponse>>(json, _jsonOptions);
+            if (response?.Retcode != 0) return new GameLauncherContent();
+            var content = response.Data?.Content;
+            var items = (content?.Posts ?? new List<GameContentPost>())
+                .Where(x => !string.IsNullOrWhiteSpace(x.Title) && IsSafeNewsLink(x.Link))
+                .Select(x => new GameNewsItem
+                {
+                    Title = x.Title!.Trim(),
+                    Link = x.Link!.Trim(),
+                    Date = x.Date?.Trim() ?? "",
+                    Category = GetNewsCategory(x.Type),
+                }).ToList();
+            var banners = (content?.Banners ?? new List<GameContentBanner>())
+                .Select(x => x.Image)
+                .Where(x => x != null && IsSafeImageUrl(x.Url) && IsSafeNewsLink(x.Link))
+                .Select(x => new GameBannerItem { ImageUrl = x!.Url!.Trim(), Link = x.Link!.Trim() })
+                .ToList();
+            return new GameLauncherContent { Banners = banners, News = items };
+        }
+        catch (JsonException) { return new GameLauncherContent(); }
     }
 
     public static async Task<IReadOnlyList<GameNewsItem>> GetGameNewsAsync(string gameBiz, CancellationToken ct = default)

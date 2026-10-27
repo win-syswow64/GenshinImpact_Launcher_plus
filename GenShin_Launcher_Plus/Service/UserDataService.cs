@@ -1,5 +1,6 @@
 ﻿using GenShin_Launcher_Plus.Models;
 using GenShin_Launcher_Plus.Service.IService;
+using GenShin_Launcher_Plus.Service.Shell;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -20,7 +21,7 @@ namespace GenShin_Launcher_Plus.Service
         {
             try
             {
-                var path = Path.Combine("UserData", fileName);
+                var path = Path.Combine(UserDataLocation.Resolve(), fileName);
                 if (!File.Exists(path)) return fileName;
                 var registry = JsonConvert.DeserializeObject<RegistryModel>(File.ReadAllText(path));
                 return string.IsNullOrWhiteSpace(registry?.Name) ? fileName : registry.Name;
@@ -46,7 +47,7 @@ namespace GenShin_Launcher_Plus.Service
         public List<UserListModel> ReadUserList()
         {
             List<UserListModel> list = new();
-            DirectoryInfo TheFolder = new(@"UserData");
+            DirectoryInfo TheFolder = new(UserDataLocation.Resolve());
             if (!TheFolder.Exists)
                 TheFolder.Create();
             foreach (FileInfo NextFile in TheFolder.GetFiles())

@@ -1,0 +1,208 @@
+﻿<UserControl x:Class="GenShin_Launcher_Plus.Views.GraphicsPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             mc:Ignorable="d" d:DesignHeight="760" d:DesignWidth="1100">
+    <UserControl.Resources>
+        <Style x:Key="GraphicsCheckBox" TargetType="CheckBox">
+            <Setter Property="Foreground" Value="{StaticResource TextFillBrush}"/>
+            <Setter Property="FontFamily" Value="{StaticResource DefaultFont}"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="Margin" Value="0,6,0,0"/>
+        </Style>
+        <Style x:Key="GraphicsSlider" TargetType="Slider">
+            <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
+            <Setter Property="Margin" Value="0,7,0,0"/>
+            <Setter Property="IsSnapToTickEnabled" Value="True"/>
+        </Style>
+    </UserControl.Resources>
+
+    <Grid KeyDown="Page_KeyDown">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <Border Grid.Row="0" Style="{StaticResource SubPageHeader}" Height="64">
+            <StackPanel Orientation="Horizontal">
+                <Button Style="{StaticResource IconButton}" Width="36" Height="36" Content="&#xE72B;"
+                        Foreground="#D9FFFFFF" Command="{Binding BackCommand}" ToolTip="返回（Esc）"
+                        AutomationProperties.Name="返回"/>
+                <Border Width="36" Height="36" Background="{StaticResource ControlFillBrush}" CornerRadius="10" Margin="8,0,0,0">
+                    <TextBlock Text="&#xE7F4;" FontFamily="{StaticResource IconFont}" FontSize="16"
+                               Foreground="{DynamicResource AccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                </Border>
+                <StackPanel VerticalAlignment="Center" Margin="12,0,0,0">
+                    <TextBlock Text="{Binding Title}" FontSize="16" FontWeight="SemiBold"
+                               Foreground="{StaticResource TextFillBrush}"/>
+                    <TextBlock Text="启动与系统 · 游戏专用配置" Foreground="{StaticResource TextFillTertiaryBrush}" FontSize="11" Margin="0,2,0,0"/>
+                </StackPanel>
+            </StackPanel>
+        </Border>
+
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Margin="24,18">
+            <StackPanel>
+                <TextBlock Text="{Binding Description}" Foreground="#BFFFFFFF" TextWrapping="Wrap" Margin="0,0,0,5"/>
+                <TextBlock Text="{Binding ScopeText}" Foreground="{StaticResource TextFillTertiaryBrush}" TextWrapping="Wrap" Margin="0,0,0,16"/>
+
+                <Border Style="{StaticResource GlassCardBorder}" Margin="0,0,0,14">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" Margin="0,0,14,0">
+                            <TextBlock Text="配置游戏区服" Style="{StaticResource EyebrowText}" Margin="0,0,0,6"/>
+                            <ComboBox ItemsSource="{Binding Games}" SelectedItem="{Binding SelectedGame}"
+                                      DisplayMemberPath="DisplayName" Style="{StaticResource DarkComboBox}" Height="36"
+                                      IsEnabled="{Binding IsIdle}" AutomationProperties.Name="图形设置游戏区服"/>
+                            <TextBlock Text="{Binding PresetStatusText}" Foreground="{StaticResource TextFillTertiaryBrush}" FontSize="11" Margin="0,6,0,0"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Bottom">
+                            <Button Content="保存设置" Style="{StaticResource PrimaryButton}" Command="{Binding SaveCommand}"
+                                    Padding="18,8" Margin="0,0,8,0" IsEnabled="{Binding IsIdle}"/>
+                            <Button Content="重新读取" Style="{StaticResource SecondaryButton}" Command="{Binding RefreshCommand}"
+                                    Padding="14,8" IsEnabled="{Binding IsIdle}"/>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
+                <Grid Margin="0,0,0,14">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="1.15*"/>
+                        <ColumnDefinition Width="1*"/>
+                    </Grid.ColumnDefinitions>
+                    <Border Grid.Column="0" Style="{StaticResource GlassCardBorder}" Margin="0,0,8,0">
+                        <StackPanel>
+                            <TextBlock Text="图形配置" Foreground="White" FontSize="16" FontWeight="SemiBold"/>
+                            <TextBlock Text="画质预设会写入当前游戏的图形配置。" Foreground="{StaticResource TextFillTertiaryBrush}" FontSize="11" Margin="0,4,0,12"/>
+                            <TextBlock Text="画质预设" Style="{StaticResource EyebrowText}" Margin="0,0,0,6"/>
+                            <ComboBox ItemsSource="{Binding Presets}" SelectedItem="{Binding SelectedPreset}"
+                                      DisplayMemberPath="DisplayName" Style="{StaticResource DarkComboBox}" Height="36"
+                                      IsEnabled="{Binding IsIdle}" AutomationProperties.Name="画质预设"/>
+                            <TextBlock Text="分辨率" Style="{StaticResource EyebrowText}" Margin="0,14,0,6"/>
+                            <ComboBox ItemsSource="{Binding Resolutions}" SelectedItem="{Binding SelectedResolution}"
+                                      DisplayMemberPath="DisplayName" Style="{StaticResource DarkComboBox}" Height="36"
+                                      IsEnabled="{Binding IsIdle}" AutomationProperties.Name="游戏分辨率"/>
+                            <Grid Margin="0,8,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBox Grid.Column="0" Text="{Binding WidthText, UpdateSourceTrigger=PropertyChanged}"
+                                         Style="{StaticResource InputTextBox}" Height="34" Padding="10,0"
+                                         VerticalContentAlignment="Center" IsEnabled="{Binding IsIdle}"
+                                         ToolTip="宽度" AutomationProperties.Name="游戏分辨率宽度"/>
+                                <TextBox Grid.Column="1" Text="{Binding HeightText, UpdateSourceTrigger=PropertyChanged}"
+                                         Style="{StaticResource InputTextBox}" Height="34" Padding="10,0" Margin="8,0,0,0"
+                                         VerticalContentAlignment="Center" IsEnabled="{Binding IsIdle}"
+                                         ToolTip="高度" AutomationProperties.Name="游戏分辨率高度"/>
+                            </Grid>
+                            <CheckBox Content="全屏启动" Style="{StaticResource GraphicsCheckBox}"
+                                      IsChecked="{Binding Fullscreen, Mode=TwoWay}" IsEnabled="{Binding IsIdle}"/>
+                            <StackPanel Visibility="{Binding FpsVisible, Converter={StaticResource BoolToVis}}" Margin="0,10,0,0">
+                                <TextBlock Text="帧率" Style="{StaticResource EyebrowText}" Margin="0,0,0,6"/>
+                                <ComboBox ItemsSource="{Binding FpsOptions}" SelectedItem="{Binding Fps}"
+                                          Style="{StaticResource DarkComboBox}" Height="34" IsEnabled="{Binding IsIdle}"
+                                          AutomationProperties.Name="游戏帧率"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Grid.Column="1" Style="{StaticResource GlassCardBorder}">
+                        <StackPanel>
+                            <TextBlock Text="HUD 强调色" Foreground="White" FontSize="16" FontWeight="SemiBold"/>
+                            <TextBlock Text="仅影响启动器为当前游戏保存的界面强调色。" Foreground="{StaticResource TextFillTertiaryBrush}" FontSize="11"
+                                       TextWrapping="Wrap" Margin="0,4,0,14"/>
+                            <ItemsControl ItemsSource="{Binding HudAccentOptions}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Button Width="32" Height="32" Margin="0,0,9,0" Padding="0" Background="{Binding}"
+                                                BorderBrush="#9AFFFFFF" BorderThickness="1" Cursor="Hand"
+                                                Command="{Binding DataContext.SelectHudAccentCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                CommandParameter="{Binding}" ToolTip="{Binding}"
+                                                AutomationProperties.Name="{Binding}"/>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <TextBlock Text="{Binding HudAccent}" Foreground="{StaticResource TextFillSecondaryBrush}" FontSize="12" Margin="0,10,0,0"/>
+                            <Border Background="{StaticResource LayerFillAltBrush}" CornerRadius="8" Padding="11,10" Margin="0,18,0,0">
+                                <TextBlock Text="选择的强调色会按游戏区服隔离保存，不会覆盖其他游戏的设置。"
+                                           Foreground="{StaticResource TextFillTertiaryBrush}" TextWrapping="Wrap" FontSize="11"/>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+                </Grid>
+
+                <Border Style="{StaticResource GlassCardBorder}" Margin="0,0,0,14"
+                        Visibility="{Binding HDRVisible, Converter={StaticResource BoolToVis}}">
+                    <StackPanel>
+                        <TextBlock Text="原神 HDR" Foreground="White" FontSize="16" FontWeight="SemiBold"/>
+                        <TextBlock Text="仅原神支持这些 HDR 亮度参数；修改后建议重启游戏。" Foreground="{StaticResource TextFillTertiaryBrush}" FontSize="11" Margin="0,4,0,12"/>
+                        <CheckBox Content="启用原神 HDR" Style="{StaticResource GraphicsCheckBox}" IsChecked="{Binding EnableHDR, Mode=TwoWay}"
+                                  IsEnabled="{Binding IsIdle}" Margin="0"/>
+                        <Grid Margin="0,14,0,0">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="110"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="70"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Row="0" Text="峰值亮度" Foreground="{StaticResource TextFillSecondaryBrush}" VerticalAlignment="Center"/>
+                            <Slider Grid.Row="0" Grid.Column="1" Style="{StaticResource GraphicsSlider}" Minimum="300" Maximum="2000" TickFrequency="50"
+                                    Value="{Binding MaxLuminance, Mode=TwoWay}" IsEnabled="{Binding IsIdle}" AutomationProperties.Name="HDR 峰值亮度"/>
+                            <TextBlock Grid.Row="0" Grid.Column="2" Text="{Binding MaxLuminance, StringFormat={}{0} nit}" Foreground="{DynamicResource AccentBrush}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                            <TextBlock Grid.Row="1" Text="场景白" Foreground="{StaticResource TextFillSecondaryBrush}" VerticalAlignment="Center"/>
+                            <Slider Grid.Row="1" Grid.Column="1" Style="{StaticResource GraphicsSlider}" Minimum="100" Maximum="500" TickFrequency="10"
+                                    Value="{Binding SceneLuminance, Mode=TwoWay}" IsEnabled="{Binding IsIdle}" AutomationProperties.Name="HDR 场景白"/>
+                            <TextBlock Grid.Row="1" Grid.Column="2" Text="{Binding SceneLuminance, StringFormat={}{0} nit}" Foreground="{DynamicResource AccentBrush}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                            <TextBlock Grid.Row="2" Text="界面白" Foreground="{StaticResource TextFillSecondaryBrush}" VerticalAlignment="Center"/>
+                            <Slider Grid.Row="2" Grid.Column="1" Style="{StaticResource GraphicsSlider}" Minimum="150" Maximum="550" TickFrequency="10"
+                                    Value="{Binding UiLuminance, Mode=TwoWay}" IsEnabled="{Binding IsIdle}" AutomationProperties.Name="HDR 界面白"/>
+                            <TextBlock Grid.Row="2" Grid.Column="2" Text="{Binding UiLuminance, StringFormat={}{0} nit}" Foreground="{DynamicResource AccentBrush}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource GlassCardBorder}" Margin="0,0,0,14">
+                    <StackPanel>
+                        <TextBlock Text="启动选项" Foreground="White" FontSize="16" FontWeight="SemiBold"/>
+                        <TextBlock Text="启动参数会附加到官方游戏启动命令之后，并按游戏区服独立保存。"
+                                   Foreground="{StaticResource TextFillTertiaryBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,4,0,12"/>
+                        <CheckBox Content="启用 DX12 启动参数" Style="{StaticResource GraphicsCheckBox}"
+                                  IsChecked="{Binding EnableDX12, Mode=TwoWay}" IsEnabled="{Binding DX12Visible}"
+                                  AutomationProperties.Name="启用 DX12 启动参数"/>
+                        <TextBlock Text="{Binding DX12StatusText}" Foreground="{StaticResource TextFillTertiaryBrush}" FontSize="11"
+                                   TextWrapping="Wrap" Margin="0,2,0,8"/>
+                        <CheckBox Content="使用 CMD 启动游戏" Style="{StaticResource GraphicsCheckBox}"
+                                  IsChecked="{Binding UseCommandShell, Mode=TwoWay}" IsEnabled="{Binding IsIdle}"/>
+                        <TextBlock Text="自定义启动参数" Style="{StaticResource EyebrowText}" Margin="0,12,0,6"/>
+                        <TextBox Text="{Binding CustomArguments, UpdateSourceTrigger=PropertyChanged}"
+                                 Style="{StaticResource InputTextBox}" Height="40" Padding="11,0"
+                                 VerticalContentAlignment="Center" IsEnabled="{Binding IsIdle}"
+                                 ToolTip="例如：-screen-fullscreen 1" AutomationProperties.Name="自定义启动参数"/>
+                        <TextBlock Text="请勿输入换行；CMD 模式会拒绝管道、重定向和变量展开等 shell 控制字符。"
+                                   Foreground="{StaticResource TextFillTertiaryBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                    </StackPanel>
+                </Border>
+
+                <Border Background="{StaticResource ControlFillBrush}" BorderBrush="#3DFFFFFF" BorderThickness="1" CornerRadius="12"
+                        Padding="15,13" Margin="0,0,0,16">
+                    <StackPanel>
+                        <TextBlock Text="{Binding StatusText}" Foreground="{DynamicResource AccentBrush}" TextWrapping="Wrap"/>
+                        <TextBlock Text="{Binding ErrorText}" Foreground="#FFFF7185" TextWrapping="Wrap" Margin="0,5,0,0"/>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</UserControl>

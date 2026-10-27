@@ -39,6 +39,31 @@ public sealed class GamePluginPackage : GamePackageFileInfo
     [JsonPropertyName("command")] public string Command { get; set; } = "";
     [JsonPropertyName("validation")] public string Validation { get; set; } = "";
 }
+
+public sealed class WPFPackageInfo
+{
+    [JsonPropertyName("game")] public GameIdInfo? Game { get; set; }
+    [JsonPropertyName("wpf_package")] public WPFPackage? WPFPackage { get; set; }
+}
+
+public sealed class WPFPackage
+{
+    [JsonPropertyName("version")] public string Version { get; set; } = "";
+    [JsonPropertyName("url")] public string Url { get; set; } = "";
+    [JsonPropertyName("md5")] public string MD5 { get; set; } = "";
+    [JsonPropertyName("size")]
+    [JsonNumberHandling(JsonNumberHandling.AllowReadingFromString | JsonNumberHandling.WriteAsString)]
+    public long Size { get; set; }
+}
+
+public sealed class PkgVersionItem
+{
+    [JsonPropertyName("remoteName")] public string RemoteName { get; set; } = "";
+    [JsonPropertyName("md5")] public string MD5 { get; set; } = "";
+    [JsonPropertyName("fileSize")]
+    [JsonNumberHandling(JsonNumberHandling.AllowReadingFromString | JsonNumberHandling.WriteAsString)]
+    public long FileSize { get; set; }
+}
 public sealed class SophonPatchBuild
 {
     [JsonPropertyName("build_id")] public string BuildId { get; set; } = "";

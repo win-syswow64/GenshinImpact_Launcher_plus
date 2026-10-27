@@ -6,7 +6,7 @@
     <Application.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
-                <ResourceDictionary Source="Themes/WinUI3Theme.xaml"/>
+                <ResourceDictionary Source="Themes/StarwardTheme.xaml"/>
             </ResourceDictionary.MergedDictionaries>
             <conv:BoolToVisibilityConverter x:Key="BoolToVis"/>
             <conv:IndexEqualsConverter x:Key="IndexEquals"/>

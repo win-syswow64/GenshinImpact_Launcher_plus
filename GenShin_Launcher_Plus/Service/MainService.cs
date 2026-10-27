@@ -52,6 +52,7 @@ namespace GenShin_Launcher_Plus.Service
         public async Task MainBackgroundLoadAsync(MainWindowViewModel vm)
         {
             long generation = Interlocked.Increment(ref _backgroundLoadGeneration);
+            string gameBiz = _session.Data.ActiveGameBiz;
             _session.IsLoadingBackground = true;
             Logger.Debug("Loading background", "Main");
             try
@@ -68,6 +69,7 @@ namespace GenShin_Launcher_Plus.Service
                 Logger.Warn("Stack trace: " + ex.StackTrace, "Background");
                 System.Windows.Application.Current.Dispatcher.Invoke(() =>
                 {
+                    if (Volatile.Read(ref _backgroundLoadGeneration) != generation || _session.Data.ActiveGameBiz != gameBiz) return;
                     _session.MainWindow?.SetBackgroundResource(
                         "pack://application:,,,/Images/MainBackground.jpg");
                 });
@@ -259,8 +261,9 @@ namespace GenShin_Launcher_Plus.Service
 
         public async Task<bool> CheckConfigAsync(MainWindow main)
         {
-            if (!Directory.Exists("UserData"))
-                Directory.CreateDirectory("UserData");
+            string userDataRoot = Service.Shell.UserDataLocation.Resolve();
+            if (!Directory.Exists(userDataRoot))
+                Directory.CreateDirectory(userDataRoot);
 
             // Snapshot configuration on the UI thread. Registry and directory
             // enumeration then runs in the background without touching the

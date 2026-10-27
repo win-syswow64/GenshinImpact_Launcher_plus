@@ -77,6 +77,52 @@ internal static class LibraryTests
             string webLink = "https://webstatic.mihoyo.com/hkrpg/event/e20211215gacha?authkey=fixture&region=prod_gf_cn#/log";
             await File.WriteAllTextAsync(Path.Combine(cacheDir, "data_2"), new string('x', 65520) + "\0" + webLink + "\0tail");
             check("Cache scan handles URLs crossing buffer boundaries", await GachaCacheReader.FindAsync(new GameBiz("starrail_cn"), root, CancellationToken.None) == webLink);
+            string cacheFile = Path.Combine(cacheDir, "data_2");
+            await File.AppendAllTextAsync(cacheFile, "\0https://webstatic.mihoyo.com/event/survey?authkey=survey\0https://webstatic.mihoyo.com/nap/event/e20230424gacha?authkey=other-game\0");
+            check("Cache ignores surveys and other games after valid history", await GachaCacheReader.FindAsync(new GameBiz("starrail_cn"), root, CancellationToken.None) == webLink);
+            string newerDir = Path.Combine(root, "StarRail_Data", "webCaches", "2.0", "Cache", "Cache_Data");
+            Directory.CreateDirectory(newerDir);
+            string newerFile = Path.Combine(newerDir, "data_2");
+            string newerLink = webLink.Replace("fixture", "newer");
+            await File.WriteAllTextAsync(newerFile, newerLink + "\0");
+            File.SetLastWriteTimeUtc(newerFile, DateTime.UtcNow.AddMinutes(1));
+            check("Cache prefers newest version file", await GachaCacheReader.FindAsync(new GameBiz("starrail_cn"), root, CancellationToken.None) == newerLink);
+            await File.WriteAllTextAsync(newerFile, "https://webstatic.mihoyo.com/event/survey?authkey=survey\0");
+            File.SetLastWriteTimeUtc(newerFile, DateTime.UtcNow.AddMinutes(1));
+            check("Cache falls back when newest version has no history", await GachaCacheReader.FindAsync(new GameBiz("starrail_cn"), root, CancellationToken.None) == webLink);
+            try { await GachaCacheReader.FindAsync(new GameBiz("starrail_cn"), root, canceled.Token); check("Cache cancellation", false); }
+            catch (OperationCanceledException) { check("Cache respects cancellation", true); }
+            string genshinDir = Path.Combine(root, "YuanShen_Data", "webCaches", "Cache", "Cache_Data");
+            Directory.CreateDirectory(genshinDir);
+            string normalLink = "https://webstatic.mihoyo.com/hk4e/event/e20190909gacha-v2/index.html?authkey=normal";
+            await File.WriteAllTextAsync(Path.Combine(genshinDir, "data_2"), normalLink + "\0https://webstatic.mihoyo.com/hk4e/event/e20250716gacha/index.html?authkey=beyond\0");
+            check("Normal cache accepts v2 history and excludes Beyond", await GachaCacheReader.FindAsync(new GameBiz("genshin_cn"), root, CancellationToken.None) == normalLink);
+            handler.Repeat = false;
+            string selected = await GachaCacheReader.FindAsync(new GameBiz("starrail_cn"), root, CancellationToken.None);
+            var cacheArchive = new GachaArchiveService(Path.Combine(root, "cache-archive.json"));
+            var sync = new GachaSyncService(client);
+            var firstSync = await sync.SyncAsync(cacheArchive, new GameBiz("starrail_cn"), selected,
+                new GachaSyncOptions(RequestDelayMilliseconds: 0), null, CancellationToken.None);
+            check("Cache link through fetch and archive merge", firstSync.Added == 1 && cacheArchive.Read().Count == 1);
+            var secondSync = await sync.SyncAsync(cacheArchive, new GameBiz("starrail_cn"), selected,
+                new GachaSyncOptions(RequestDelayMilliseconds: 0), null, CancellationToken.None);
+            check("Repeated cache sync does not duplicate records", secondSync.Added == 0 && cacheArchive.Read().Count == 1);
+            var incremental = await sync.FetchAsync(new GameBiz("starrail_cn"), selected,
+                new GachaSyncOptions(FullSync: false, ExistingRows: cacheArchive.Read(), AccountUid: "10001", RequestDelayMilliseconds: 0), null, CancellationToken.None);
+            check("Cache incremental sync stops at existing records", incremental.Count == 0);
+            string archiveBeforeFailure = File.ReadAllText(Path.Combine(root, "cache-archive.json"));
+            handler.ErrorCode = -101;
+            try
+            {
+                await sync.SyncAsync(cacheArchive, new GameBiz("starrail_cn"), selected,
+                    new GachaSyncOptions(RequestDelayMilliseconds: 0), null, CancellationToken.None);
+                check("Expired cache authorization rejects", false);
+            }
+            catch (InvalidDataException ex)
+            {
+                check("Expired cache authorization explains how to refresh", ex.Message.Contains("重新打开抽卡历史页面"));
+                check("Failed cache sync preserves saved archive", File.ReadAllText(Path.Combine(root, "cache-archive.json")) == archiveBeforeFailure);
+            }
 
             var midnight = new DateTimeOffset(2026, 9, 19, 0, 0, 0, TimeSpan.FromHours(8));
             var sessions = new[] { new PlaySession("genshin_cn", 1, midnight.AddHours(-1), midnight.AddHours(1), true),
@@ -119,6 +165,7 @@ internal static class LibraryTests
     {
         public int Calls, CollaborationCalls;
         public bool Repeat;
+        public int ErrorCode;
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             Calls++;
@@ -127,7 +174,7 @@ internal static class LibraryTests
             var list = new JArray();
             if (query.Contains("&gacha_type=1&") && (Repeat || query.Contains("&end_id=0"))) list.Add(Item("99", "1"));
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(new JObject {
-                ["retcode"] = 0, ["data"] = new JObject { ["list"] = list } }.ToString()) });
+                ["retcode"] = ErrorCode, ["data"] = new JObject { ["list"] = list } }.ToString()) });
         }
     }
 }

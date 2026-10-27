@@ -1,0 +1,214 @@
+﻿<UserControl x:Class="GenShin_Launcher_Plus.Views.BackgroundTasksPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             mc:Ignorable="d" d:DesignHeight="760" d:DesignWidth="1100">
+    <Grid KeyDown="Page_KeyDown">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <Border Grid.Row="0" Style="{StaticResource SubPageHeader}" Padding="24,10" MinHeight="64">
+            <StackPanel Orientation="Horizontal">
+                <Button Style="{StaticResource IconButton}" Width="36" Height="36" Content="&#xE72B;"
+                        Foreground="#D9FFFFFF" Command="{Binding BackCommand}" ToolTip="返回（Esc）"
+                        AutomationProperties.Name="返回"/>
+                <Border Width="36" Height="36" Background="{StaticResource ControlFillBrush}" CornerRadius="10" Margin="8,0,0,0">
+                    <TextBlock Text="&#xE9D9;" FontFamily="{StaticResource IconFont}" FontSize="16"
+                               Foreground="{DynamicResource AccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                </Border>
+                <StackPanel VerticalAlignment="Center" Margin="12,0,0,0">
+                    <TextBlock Text="{Binding Title}" FontSize="16" FontWeight="SemiBold"
+                               Foreground="{StaticResource TextFillBrush}"/>
+                    <TextBlock Text="启动与系统 · 安装任务和运行中游戏" Foreground="{StaticResource TextFillTertiaryBrush}" FontSize="11" Margin="0,2,0,0"/>
+                </StackPanel>
+            </StackPanel>
+        </Border>
+
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Margin="24,18">
+            <StackPanel>
+
+                <Border Style="{StaticResource GlassCardBorder}" Margin="0,0,0,14">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Margin="0,0,16,0">
+                            <TextBlock Text="任务队列" Foreground="White" FontSize="16" FontWeight="SemiBold"/>
+                            <TextBlock Text="{Binding TaskSummaryText}" Foreground="{StaticResource TextFillTertiaryBrush}" FontSize="11" Margin="0,4,0,0"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                            <CheckBox Content="启动游戏后自动打开任务页" Style="{StaticResource ToggleSwitch}"
+                                      IsChecked="{Binding AutoOpen, Mode=TwoWay}" Margin="0,0,12,0"
+                                      AutomationProperties.Name="启动游戏后自动打开任务页"/>
+                            <Button Content="刷新状态" Style="{StaticResource SecondaryButton}" Command="{Binding RefreshCommand}"
+                                    Padding="14,8" AutomationProperties.Name="刷新后台任务状态"/>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
+                <Border Style="{StaticResource GlassCardBorder}" Margin="0,0,0,14">
+                    <StackPanel>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="安装与下载任务" Foreground="White" FontSize="16" FontWeight="SemiBold"/>
+                            <TextBlock Grid.Column="1" Text="共享协调器" Foreground="{StaticResource TextFillTertiaryBrush}" FontSize="11"
+                                       VerticalAlignment="Center"/>
+                        </Grid>
+
+                        <TextBlock Text="当前没有安装、更新、校验或修复任务。"
+                                   Foreground="{StaticResource TextFillTertiaryBrush}" Margin="0,16,0,4"
+                                   Visibility="{Binding HasTasks, Converter={StaticResource BoolToVis}, ConverterParameter=Invert}"/>
+
+                        <ItemsControl ItemsSource="{Binding Tasks}" Margin="0,12,0,0">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Background="{StaticResource SubtleFillHoverBrush}" BorderBrush="#2FFFFFFF" BorderThickness="1"
+                                            CornerRadius="10" Padding="13,12" Margin="0,0,0,9">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="42"/>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <Border Width="32" Height="32" CornerRadius="8" Background="{StaticResource RailItemActiveBrush}"
+                                                    VerticalAlignment="Top">
+                                                <TextBlock Text="&#xE896;" FontFamily="{StaticResource IconFont}" FontSize="16"
+                                                           Foreground="{DynamicResource AccentBrush}" HorizontalAlignment="Center"
+                                                           VerticalAlignment="Center"/>
+                                            </Border>
+                                            <StackPanel Grid.Column="1" Margin="10,0,14,0">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Text="{Binding DisplayName}" Foreground="White" FontWeight="SemiBold"
+                                                               TextTrimming="CharacterEllipsis"/>
+                                                    <TextBlock Grid.Column="1" Text="{Binding OperationText}" Foreground="{DynamicResource AccentBrush}"
+                                                               FontSize="11" Margin="12,0,0,0"/>
+                                                </Grid>
+                                                <TextBlock Text="{Binding StatusText}" Foreground="{StaticResource TextFillSecondaryBrush}"
+                                                           FontSize="11" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                                                <Grid Margin="0,8,0,0">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <ProgressBar Value="{Binding Progress, Mode=OneWay}" Maximum="100" Height="4"
+                                                                 Style="{StaticResource AccentProgressBar}"
+                                                                 Visibility="{Binding IsProgressVisible, Converter={StaticResource BoolToVis}}"/>
+                                                    <TextBlock Grid.Column="1" Text="{Binding ProgressText}" Foreground="{DynamicResource AccentBrush}"
+                                                               FontSize="11" Margin="10,0,0,0"/>
+                                                </Grid>
+                                                <TextBlock Text="{Binding PathText}" Foreground="{StaticResource TextFillTertiaryBrush}"
+                                                           FontSize="10.5" TextTrimming="CharacterEllipsis" ToolTip="{Binding PathText}" Margin="0,5,0,0"/>
+                                                <TextBlock Text="{Binding VersionText}" Foreground="{StaticResource TextFillTertiaryBrush}"
+                                                           FontSize="10.5" Margin="0,2,0,0"/>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="2" VerticalAlignment="Center" MinWidth="180">
+                                                <TextBlock Text="{Binding StateText}" Foreground="{StaticResource TextFillSecondaryBrush}"
+                                                           HorizontalAlignment="Right" FontSize="11"/>
+                                                <TextBlock Text="{Binding UpdatedText}" Foreground="{StaticResource TextFillTertiaryBrush}"
+                                                           HorizontalAlignment="Right" FontSize="10" Margin="0,3,0,7"/>
+                                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                                    <Button Content="暂停" Style="{StaticResource SecondaryButton}" Padding="10,5" Margin="0,0,6,0"
+                                                            Command="{Binding DataContext.PauseTaskCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                            CommandParameter="{Binding}" IsEnabled="{Binding CanPause}"
+                                                            AutomationProperties.Name="暂停任务"/>
+                                                    <Button Content="继续" Style="{StaticResource SecondaryButton}" Padding="10,5" Margin="0,0,6,0"
+                                                            Command="{Binding DataContext.ResumeTaskCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                            CommandParameter="{Binding}" IsEnabled="{Binding CanResume}"
+                                                            AutomationProperties.Name="继续任务"/>
+                                                    <Button Content="取消" Style="{StaticResource SecondaryButton}" Padding="10,5"
+                                                            Command="{Binding DataContext.CancelTaskCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                            CommandParameter="{Binding}" IsEnabled="{Binding CanCancel}"
+                                                            AutomationProperties.Name="取消任务"/>
+                                                    <Button Content="删除记录" Style="{StaticResource SecondaryButton}" Padding="10,5" Margin="6,0,0,0"
+                                                            Command="{Binding DataContext.RemoveTaskCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                            CommandParameter="{Binding}" IsEnabled="{Binding CanRemove}"
+                                                            ToolTip="移除已完成或取消的任务记录，不删除已安装游戏文件" AutomationProperties.Name="删除任务记录"/>
+                                                </StackPanel>
+                                            </StackPanel>
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+
+                <Grid Margin="0,0,0,14">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="1.15*"/>
+                        <ColumnDefinition Width="1*"/>
+                    </Grid.ColumnDefinitions>
+
+                    <Border Grid.Column="0" Style="{StaticResource GlassCardBorder}" Margin="0,0,8,0">
+                        <StackPanel>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="运行中的游戏" Foreground="White" FontSize="16" FontWeight="SemiBold"/>
+                                <TextBlock Grid.Column="1" Text="{Binding RunningSummaryText}" Foreground="{StaticResource TextFillTertiaryBrush}"
+                                           FontSize="11" VerticalAlignment="Center"/>
+                            </Grid>
+                            <TextBlock Text="未发现运行中的游戏。"
+                                       Foreground="{StaticResource TextFillTertiaryBrush}" Margin="0,16,0,4"
+                                       Visibility="{Binding HasRunningGames, Converter={StaticResource BoolToVis}, ConverterParameter=Invert}"/>
+                            <ItemsControl ItemsSource="{Binding RunningGames}" Margin="0,10,0,0">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Background="{StaticResource SubtleFillHoverBrush}" CornerRadius="8" Padding="11,9" Margin="0,0,0,8">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel>
+                                                    <TextBlock Text="{Binding DisplayName}" Foreground="White" FontWeight="SemiBold"/>
+                                                    <TextBlock Text="{Binding DetailText}" Foreground="{StaticResource TextFillSecondaryBrush}" FontSize="11" Margin="0,3,0,0"/>
+                                                    <TextBlock Text="{Binding PathText}" Foreground="{StaticResource TextFillTertiaryBrush}" FontSize="10"
+                                                               TextTrimming="CharacterEllipsis" ToolTip="{Binding PathText}" Margin="0,2,0,0"/>
+                                                </StackPanel>
+                                                <Button Grid.Column="1" Content="打开浮层" Style="{StaticResource SecondaryButton}"
+                                                        Padding="11,6" VerticalAlignment="Center"
+                                                        Command="{Binding DataContext.OpenOverlayCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                        CommandParameter="{Binding}" AutomationProperties.Name="打开游戏浮层"/>
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Grid.Column="1" Style="{StaticResource GlassCardBorder}">
+                        <StackPanel>
+                            <TextBlock Text="任务安全说明" Foreground="White" FontSize="16" FontWeight="SemiBold"/>
+                            <TextBlock Text="{Binding ExclusiveNoteText}" Foreground="{StaticResource TextFillSecondaryBrush}"
+                                       TextWrapping="Wrap" Margin="0,8,0,14"/>
+                            <Border Background="{StaticResource LayerFillAltBrush}" CornerRadius="8" Padding="11,10">
+                                <StackPanel>
+                                    <TextBlock Text="跨进程任务" Foreground="{DynamicResource AccentBrush}" FontWeight="SemiBold"/>
+                                    <TextBlock Text="暂停保留进度；取消任务会先停止写入，再清理下载缓存和中间文件，保留已安装的游戏文件。"
+                                               Foreground="{StaticResource TextFillTertiaryBrush}" TextWrapping="Wrap" FontSize="11" Margin="0,5,0,0"/>
+                                </StackPanel>
+                            </Border>
+                            <TextBlock Text="{Binding StatusText}" Foreground="{DynamicResource AccentBrush}" TextWrapping="Wrap" Margin="0,14,0,0"/>
+                            <TextBlock Text="{Binding ErrorText}" Foreground="#FFFF7185" TextWrapping="Wrap" Margin="0,5,0,0"/>
+                        </StackPanel>
+                    </Border>
+                </Grid>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</UserControl>

@@ -8,6 +8,7 @@ using System.Windows;
 using System.Windows.Input;
 using CommunityToolkit.Mvvm.ComponentModel;
 using GenShin_Launcher_Plus.Models;
+using GenShin_Launcher_Plus.Service.Screenshot;
 
 namespace GenShin_Launcher_Plus.ViewModels
 {
@@ -16,16 +17,16 @@ namespace GenShin_Launcher_Plus.ViewModels
         private const int ThumbnailDecodeWidth = 240;
         private const int BufferGroups = 10;
 
-        private static readonly string[] SupportedExtensions =
-            { ".png", ".jpg", ".jpeg", ".bmp", ".gif", ".webp" };
-
         private readonly List<ScreenshotItem> _allItems = new();
         private readonly object _loadLock = new();
+        private readonly ScreenshotLibraryService _libraryService;
         private int _thumbnailGeneration;
         private int _loadedRangeStart = -1;
         private int _loadedRangeEnd = -1;
 
         public ObservableCollection<ScreenshotDayGroup> Groups { get; } = new();
+        public IReadOnlyList<ScreenshotItem> AllItems => _allItems;
+        public IReadOnlyList<ScreenshotItem> SelectedItems => _allItems.Where(x => x.IsSelected).ToArray();
 
         private Visibility _isEmpty = Visibility.Collapsed;
         public Visibility IsEmpty { get => _isEmpty; set => SetProperty(ref _isEmpty, value); }
@@ -45,12 +46,38 @@ namespace GenShin_Launcher_Plus.ViewModels
         private string _emptyText = string.Empty;
         public string EmptyText { get => _emptyText; set => SetProperty(ref _emptyText, value); }
 
+        private string _folderStatus = string.Empty;
+        public string FolderStatus { get => _folderStatus; set => SetProperty(ref _folderStatus, value); }
+
         private ICommand? _backCommand;
         public ICommand? BackCommand { get => _backCommand; set => SetProperty(ref _backCommand, value); }
 
         public int ItemCount => _allItems.Count;
+        private bool _isMultiSelect;
+        public bool IsMultiSelect
+        {
+            get => _isMultiSelect;
+            set
+            {
+                if (!SetProperty(ref _isMultiSelect, value)) return;
+                if (!value)
+                {
+                    foreach (var item in _allItems) item.IsSelected = false;
+                    NotifySelectionChanged();
+                }
+            }
+        }
+        public int SelectedCount => _allItems.Count(x => x.IsSelected);
+
+        public ScreenshotsPageViewModel(ScreenshotLibraryService? libraryService = null)
+        {
+            _libraryService = libraryService ?? new ScreenshotLibraryService();
+        }
 
         public async Task LoadScreenshotsAsync(string screenshotPath, System.Threading.CancellationToken ct = default)
+            => await LoadScreenshotsAsync(new[] { screenshotPath }, ct).ConfigureAwait(true);
+
+        public async Task LoadScreenshotsAsync(IEnumerable<string> screenshotPaths, System.Threading.CancellationToken ct = default)
         {
             IsLoading = Visibility.Visible;
             IsEmpty = Visibility.Collapsed;
@@ -59,26 +86,51 @@ namespace GenShin_Launcher_Plus.ViewModels
             _allItems.Clear();
             try
             {
-                var items = await Task.Run(() =>
-                {
-                    ct.ThrowIfCancellationRequested();
-                    if (!Directory.Exists(screenshotPath)) return new List<ScreenshotItem>();
-                    return Directory.EnumerateFiles(screenshotPath)
-                        .Where(f => SupportedExtensions.Contains(Path.GetExtension(f).ToLowerInvariant()))
-                        .Select(f => { ct.ThrowIfCancellationRequested(); return new ScreenshotItem(f); })
-                        .OrderByDescending(s => s.SaveTime).ToList();
-                }, ct);
+                var items = await _libraryService.ScanAsync(screenshotPaths, ct);
                 ct.ThrowIfCancellationRequested();
                 _allItems.AddRange(items);
                 RebuildGroups();
                 IsEmpty = items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
                 OnPropertyChanged(nameof(ItemCount));
+                OnPropertyChanged(nameof(SelectedCount));
             }
             finally
             {
                 IsLoading = Visibility.Collapsed;
             }
         }
+
+        public void SetFolderStatus(IEnumerable<string> warnings, int folderCount)
+        {
+            var warningList = warnings.Where(x => !string.IsNullOrWhiteSpace(x)).ToArray();
+            FolderStatus = warningList.Length == 0
+                ? $"{folderCount} 个图库目录 · 自动监听已开启"
+                : $"{folderCount} 个图库目录 · {warningList.Length} 个路径不可用：{string.Join("；", warningList)}";
+        }
+
+        public int FindGroupIndex(DateTime date)
+        {
+            for (int i = 0; i < Groups.Count; i++)
+                if (Groups[i].Date.Date == date.Date) return i;
+            return -1;
+        }
+
+        public void ClearSelection()
+        {
+            foreach (var item in _allItems) item.IsSelected = false;
+            NotifySelectionChanged();
+        }
+
+        public void NotifySelectionChanged()
+        {
+            OnPropertyChanged(nameof(SelectedItems));
+            OnPropertyChanged(nameof(SelectedCount));
+        }
+
+        public ScreenshotItem? GetItemAt(int index)
+            => index >= 0 && index < _allItems.Count ? _allItems[index] : null;
+
+        public int GetIndex(ScreenshotItem item) => _allItems.IndexOf(item);
 
         private void RebuildGroups()
         {
@@ -141,19 +193,6 @@ namespace GenShin_Launcher_Plus.ViewModels
                     }
                 }
             });
-        }
-
-        private void LoadGroup(int groupIndex)
-        {
-            if (groupIndex < 0 || groupIndex >= Groups.Count) return;
-            var group = Groups[groupIndex];
-            foreach (var item in group.Items)
-            {
-                lock (_loadLock)
-                {
-                    item.LoadThumbnail(ThumbnailDecodeWidth);
-                }
-            }
         }
 
         private void UnloadGroup(int groupIndex)

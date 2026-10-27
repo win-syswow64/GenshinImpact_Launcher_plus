@@ -33,31 +33,35 @@ namespace GenShin_Launcher_Plus.Service
             {
                 if (port == "CN")
                 {
-                    object? cnsdk = Registry.GetValue(profile.CnRegistryKey, profile.CnSdkRegistryValue, string.Empty);
+                    var registryKey = profile.GetRegistryKey(biz);
+                    var sdkValue = profile.GetSdkRegistryValue(biz);
+                    object? cnsdk = Registry.GetValue(registryKey, sdkValue, string.Empty);
                     var sdkBytes = ToRegistryBytes(cnsdk);
                     if (sdkBytes.Length == 0)
-                        Logger.Warn($"Empty CN SDK registry value: {profile.CnRegistryKey}\\{profile.CnSdkRegistryValue}", "Registry");
+                        Logger.Warn($"Empty CN SDK registry value: {registryKey}\\{sdkValue}", "Registry");
                     userRegistry.MIHOYOSDK_ADL_PROD = Encoding.UTF8.GetString(sdkBytes);
-                    userRegistry.Uid = ReadUid(profile.CnRegistryKey, biz);
+                    userRegistry.Uid = ReadUid(registryKey, biz);
                     Logger.Debug($"Read CN registry for [{profile.DisplayName}]: {name}", "Registry");
                     if (isSaveGameConfig)
                     {
-                        object? data = Registry.GetValue(profile.CnRegistryKey, profile.DataRegistryValue, string.Empty);
+                        object? data = Registry.GetValue(registryKey, profile.DataRegistryValue, string.Empty);
                         userRegistry.GENERAL_DATA = Encoding.UTF8.GetString(ToRegistryBytes(data));
                     }
                 }
                 else if (port == "Global")
                 {
-                    object? globalsdk = Registry.GetValue(profile.GlobalRegistryKey, profile.GlobalSdkRegistryValue, string.Empty);
+                    var registryKey = profile.GetRegistryKey(biz);
+                    var sdkValue = profile.GetSdkRegistryValue(biz);
+                    object? globalsdk = Registry.GetValue(registryKey, sdkValue, string.Empty);
                     var sdkBytes = ToRegistryBytes(globalsdk);
                     if (sdkBytes.Length == 0)
-                        Logger.Warn($"Empty Global SDK registry value: {profile.GlobalRegistryKey}\\{profile.GlobalSdkRegistryValue}", "Registry");
+                        Logger.Warn($"Empty Global SDK registry value: {registryKey}\\{sdkValue}", "Registry");
                     userRegistry.MIHOYOSDK_ADL_PROD = Encoding.UTF8.GetString(sdkBytes);
-                    userRegistry.Uid = ReadUid(profile.GlobalRegistryKey, biz);
+                    userRegistry.Uid = ReadUid(registryKey, biz);
                     Logger.Debug($"Read Global registry for [{profile.DisplayName}]: {name}", "Registry");
                     if (isSaveGameConfig)
                     {
-                        object? data = Registry.GetValue(profile.GlobalRegistryKey, profile.DataRegistryValue, string.Empty);
+                        object? data = Registry.GetValue(registryKey, profile.DataRegistryValue, string.Empty);
                         userRegistry.GENERAL_DATA = Encoding.UTF8.GetString(ToRegistryBytes(data));
                     }
                 }
@@ -78,7 +82,7 @@ namespace GenShin_Launcher_Plus.Service
             if (activeProfile == null) return;
             var profile = activeProfile;
             if (profile == null) return;
-            string file = Path.Combine(Directory.GetCurrentDirectory(), "UserData", name);
+            string file = Path.Combine(Service.Shell.UserDataLocation.Resolve(), name);
             string json = File.ReadAllText(file);
             RegistryModel userRegistry = JsonConvert.DeserializeObject<RegistryModel>(json);
             if (string.IsNullOrWhiteSpace(userRegistry.GameBiz))
@@ -93,18 +97,22 @@ namespace GenShin_Launcher_Plus.Service
             {
                 if (userRegistry.Port == "CN")
                 {
-                    Registry.SetValue(profile.CnRegistryKey, profile.CnSdkRegistryValue, Encoding.UTF8.GetBytes(userRegistry.MIHOYOSDK_ADL_PROD));
+                    var registryKey = profile.GetRegistryKey(targetBiz);
+                    var sdkValue = profile.GetSdkRegistryValue(targetBiz);
+                    Registry.SetValue(registryKey, sdkValue, Encoding.UTF8.GetBytes(userRegistry.MIHOYOSDK_ADL_PROD));
                     if (userRegistry.GENERAL_DATA != null && userRegistry.GENERAL_DATA != "null" && userRegistry.GENERAL_DATA != string.Empty)
-                        Registry.SetValue(profile.CnRegistryKey, profile.DataRegistryValue, Encoding.UTF8.GetBytes(userRegistry.GENERAL_DATA));
-                    WriteUid(profile.CnRegistryKey, targetBiz, userRegistry.Uid);
+                        Registry.SetValue(registryKey, profile.DataRegistryValue, Encoding.UTF8.GetBytes(userRegistry.GENERAL_DATA));
+                    WriteUid(registryKey, targetBiz, userRegistry.Uid);
                     Logger.Info($"Set CN registry for [{profile.DisplayName}]: {name}", "Registry");
                 }
                 else if (userRegistry.Port == "Global")
                 {
-                    Registry.SetValue(profile.GlobalRegistryKey, profile.GlobalSdkRegistryValue, Encoding.UTF8.GetBytes(userRegistry.MIHOYOSDK_ADL_PROD));
+                    var registryKey = profile.GetRegistryKey(targetBiz);
+                    var sdkValue = profile.GetSdkRegistryValue(targetBiz);
+                    Registry.SetValue(registryKey, sdkValue, Encoding.UTF8.GetBytes(userRegistry.MIHOYOSDK_ADL_PROD));
                     if (userRegistry.GENERAL_DATA != null && userRegistry.GENERAL_DATA != "null" && userRegistry.GENERAL_DATA != string.Empty)
-                        Registry.SetValue(profile.GlobalRegistryKey, profile.DataRegistryValue, Encoding.UTF8.GetBytes(userRegistry.GENERAL_DATA));
-                    WriteUid(profile.GlobalRegistryKey, targetBiz, userRegistry.Uid);
+                        Registry.SetValue(registryKey, profile.DataRegistryValue, Encoding.UTF8.GetBytes(userRegistry.GENERAL_DATA));
+                    WriteUid(registryKey, targetBiz, userRegistry.Uid);
                     Logger.Info($"Set Global registry for [{profile.DisplayName}]: {name}", "Registry");
                 }
                 else
@@ -153,6 +161,45 @@ namespace GenShin_Launcher_Plus.Service
             }
             catch { }
             return "";
+        }
+
+        public static string GetCurrentUid(GameBiz biz)
+        {
+            try
+            {
+                var profile = GameProfiles.FindById(biz.Game);
+                return profile == null ? "" : ReadUid(profile.GetRegistryKey(biz), biz);
+            }
+            catch { return ""; }
+        }
+
+        /// <summary>Read the client's local login identity without saving or restoring credentials.</summary>
+        public static UserListModel? GetCurrentAccount(GameBiz biz)
+        {
+            try
+            {
+                var profile = GameProfiles.FindById(biz.Game);
+                if (profile == null) return null;
+                var key = profile.GetRegistryKey(biz);
+                var bytes = ToRegistryBytes(Registry.GetValue(key, profile.GetSdkRegistryValue(biz), null));
+                string uid = ReadUid(key, biz).Trim('\0', ' ', '\r', '\n', '\t');
+                if (bytes.Length == 0 && string.IsNullOrWhiteSpace(uid)) return null;
+                string name = string.Empty;
+                try
+                {
+                    var sdk = Newtonsoft.Json.Linq.JObject.Parse(Encoding.UTF8.GetString(bytes).TrimEnd('\0'));
+                    var display = (string?)sdk["display_name"] ?? (string?)sdk["username"];
+                    if (!string.IsNullOrWhiteSpace(display)) name = display;
+                }
+                catch (JsonException) { }
+                return new UserListModel { UserName = string.Empty, DisplayName = name,
+                    GameBiz = biz.Value, Uid = uid, IsCurrent = true };
+            }
+            catch (Exception ex)
+            {
+                Logger.Warn($"Reading local login identity failed: {ex.GetType().Name}", "Account");
+                return null;
+            }
         }
 
         private static void WriteUid(string registryKey, GameBiz biz, string? uid)

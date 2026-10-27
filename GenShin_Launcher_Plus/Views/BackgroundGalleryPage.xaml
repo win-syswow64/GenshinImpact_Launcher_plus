@@ -1,0 +1,96 @@
+﻿<UserControl x:Class="GenShin_Launcher_Plus.Views.BackgroundGalleryPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             mc:Ignorable="d" d:DesignHeight="600" d:DesignWidth="900">
+    <Grid KeyDown="Page_KeyDown">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <Border Grid.Row="0" Style="{StaticResource SubPageHeader}" Height="64">
+            <StackPanel Orientation="Horizontal">
+                <Button Style="{StaticResource IconButton}" Width="36" Height="36" Content="&#xE72B;"
+                        Foreground="#D9FFFFFF" Command="{Binding BackCommand}" ToolTip="返回（Esc）"
+                        AutomationProperties.Name="返回"/>
+                <Border Width="36" Height="36" Background="{StaticResource ControlFillBrush}" CornerRadius="10" Margin="8,0,0,0">
+                    <TextBlock Text="&#xE8B9;" FontFamily="{StaticResource IconFont}" FontSize="16"
+                               Foreground="{DynamicResource AccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                </Border>
+                <TextBlock Text="背景收藏与浏览" FontSize="16" FontWeight="SemiBold"
+                           Foreground="{StaticResource TextFillBrush}" VerticalAlignment="Center" Margin="12,0,0,0"/>
+            </StackPanel>
+        </Border>
+
+        <Grid Grid.Row="1" Margin="24,18">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="1*"/>
+                <ColumnDefinition Width="1.5*"/>
+            </Grid.ColumnDefinitions>
+
+            <Border Grid.Column="0" Background="{StaticResource AppSurfaceBrush}" BorderBrush="#26FFFFFF" BorderThickness="1"
+                    CornerRadius="8" Padding="12" Margin="0,0,12,0">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+                    <TextBlock Text="可用背景" FontSize="15" FontWeight="SemiBold" Foreground="White"/>
+                    <ListBox Grid.Row="1" x:Name="ItemList" ItemsSource="{Binding Items}" SelectedIndex="{Binding SelectedIndex}"
+                             AutomationProperties.Name="可用背景列表"
+                             Margin="0,10,0,10" Background="{StaticResource AppSurfaceBrush}" BorderBrush="#26FFFFFF" Foreground="White">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <StackPanel Margin="4,4">
+                                    <TextBlock Text="{Binding Label}" Foreground="White"/>
+                                    <TextBlock Text="{Binding KindText}" Foreground="#99FFFFFF" FontSize="11"/>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                    <StackPanel Grid.Row="2" Orientation="Horizontal">
+                        <Button Content="刷新列表" Click="Refresh_Click" Padding="10,5" Margin="0,0,6,0"/>
+                        <Button Content="应用所选" Click="Apply_Click" Padding="10,5"/>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto">
+                <StackPanel>
+                    <Border Background="{StaticResource AppSurfaceBrush}" BorderBrush="#26FFFFFF" BorderThickness="1" CornerRadius="8" Height="240">
+                        <Image x:Name="PreviewImage" Source="{Binding PreviewPath, TargetNullValue={x:Null}}" Stretch="Uniform"
+                               AutomationProperties.Name="背景预览"
+                               ImageFailed="PreviewImage_ImageFailed"/>
+                    </Border>
+                    <TextBlock Text="{Binding PreviewStatus}" Foreground="#D9FFFFFF" TextWrapping="Wrap" Margin="0,10,0,14"/>
+
+                    <TextBlock Text="应用方式" FontSize="15" FontWeight="SemiBold" Foreground="White"/>
+                    <StackPanel Orientation="Horizontal" Margin="0,8,0,14">
+                        <Button Content="选择自定义图片/视频" Click="ChooseCustom_Click" Padding="10,5" Margin="0,0,6,0"/>
+                        <Button Content="恢复默认背景" Click="Clear_Click" Padding="10,5"/>
+                    </StackPanel>
+
+                    <TextBlock Text="视频背景" FontSize="15" FontWeight="SemiBold" Foreground="White"/>
+                    <TextBlock Text="{Binding PlaybackStatusText}" Foreground="#FFCB57" TextWrapping="Wrap" Margin="0,6,0,8"/>
+                    <TextBlock Text="音量（0–100）" Foreground="#D9FFFFFF"/>
+                    <Slider Minimum="0" Maximum="100" Value="{Binding Volume}" TickFrequency="10" Margin="0,4,0,8"
+                            AutomationProperties.Name="背景视频音量"/>
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,16">
+                        <Button Content="播放 / 暂停" Click="TogglePlay_Click" Padding="10,5" Margin="0,0,6,0"/>
+                        <Button Content="静音 / 取消静音" Click="ToggleMute_Click" Padding="10,5"/>
+                    </StackPanel>
+
+                    <TextBlock Text="强调色" FontSize="15" FontWeight="SemiBold" Foreground="White"/>
+                    <ComboBox ItemsSource="{Binding AccentColors}" SelectedIndex="{Binding AccentColorIndex}"
+                              Width="200" HorizontalAlignment="Left" Margin="0,8,0,8"/>
+                    <Button Content="应用强调色" Click="ApplyAccent_Click" Padding="10,5" HorizontalAlignment="Left"/>
+
+                    <TextBlock Text="{Binding StatusText}" Foreground="#D9FFFFFF" TextWrapping="Wrap" Margin="0,16,0,0"/>
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+    </Grid>
+</UserControl>

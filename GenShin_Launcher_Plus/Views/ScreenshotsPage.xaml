@@ -11,20 +11,36 @@
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
-        <!-- Top bar -->
-        <Border Grid.Row="0" Style="{StaticResource SubPageHeader}" Height="64">
-            <StackPanel Orientation="Horizontal">
-                <Button Style="{StaticResource IconButton}" Width="36" Height="36"
-                        Content="&#xE72B;" Foreground="#B0FFFFFF"
-                        Command="{Binding BackCommand}" ToolTip="{Binding BackToolTip}"
-                        VerticalAlignment="Center"/>
-                <Border Width="36" Height="36" Background="#24FFFFFF" CornerRadius="10" Margin="8,0,0,0" VerticalAlignment="Center">
-                    <TextBlock Text="&#xE8B9;" FontFamily="{StaticResource IconFont}" FontSize="16" Foreground="{DynamicResource AccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                </Border>
-                <TextBlock Text="{Binding Title}" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource TextFillBrush}" VerticalAlignment="Center" Margin="12,0,0,0"/>
+        <Grid Grid.Row="0" Margin="24,12,24,0">
+            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <TextBlock Text="游戏截图" Style="{StaticResource BodyText}"/>
+                <TextBlock Text="{Binding ItemCount}" Style="{StaticResource CaptionText}" Margin="14,0,0,0" VerticalAlignment="Center"/>
+                <TextBox x:Name="DateJumpTextBox" Visibility="Collapsed"/>
             </StackPanel>
-        </Border>
-
+            <WrapPanel Grid.Column="1" VerticalAlignment="Center">
+                <ToggleButton Content="多选" IsChecked="{Binding IsMultiSelect}" Margin="4,0" Padding="10,5" AutomationProperties.Name="截图多选">
+                    <ToggleButton.Style>
+                        <Style TargetType="ToggleButton">
+                            <Setter Property="Foreground" Value="{StaticResource TextFillBrush}"/>
+                            <Setter Property="Background" Value="{StaticResource ControlFillBrush}"/>
+                            <Setter Property="BorderBrush" Value="{StaticResource PanelStrokeBrush}"/>
+                            <Setter Property="BorderThickness" Value="1"/>
+                            <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ToggleButton">
+                                <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="4" Padding="{TemplateBinding Padding}">
+                                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Border>
+                            </ControlTemplate></Setter.Value></Setter>
+                            <Style.Triggers><Trigger Property="IsChecked" Value="True"><Setter Property="Background" Value="{DynamicResource AccentBrush}"/><Setter Property="Foreground" Value="#FF111111"/></Trigger></Style.Triggers>
+                        </Style>
+                    </ToggleButton.Style>
+                </ToggleButton>
+                <Button Content="复制选中" Click="CopySelected_Click" Visibility="{Binding IsMultiSelect, Converter={StaticResource BoolToVis}}" Margin="4,0" Padding="10,5"/>
+                <Button Content="批量转换" Click="BatchConvert_Click" Margin="4,0" Padding="10,5" ToolTip="将选中图片转换为 PNG，保留原图"/>
+                <Button Content="管理截图文件夹" Click="OpenTools_Click" Margin="4,0" Padding="10,5"/>
+                <Button Style="{StaticResource IconButton}" Content="&#xE72C;" Click="Refresh_Click" ToolTip="刷新截图"/>
+            </WrapPanel>
+        </Grid>
         <!-- Content area -->
         <Grid Grid.Row="1">
             <!-- Loading indicator -->
@@ -32,7 +48,7 @@
                         Visibility="{Binding IsLoading}">
                 <ProgressBar IsIndeterminate="True" Width="200" Height="4"
                              Style="{DynamicResource AccentProgressBar}"/>
-                <TextBlock Text="{Binding LoadingText}" Foreground="#80FFFFFF"
+                <TextBlock Text="{Binding LoadingText}" Foreground="#99FFFFFF"
                            FontSize="13" HorizontalAlignment="Center" Margin="0,12,0,0"/>
             </StackPanel>
 
@@ -40,10 +56,13 @@
             <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center"
                         Visibility="{Binding IsEmpty}">
                 <TextBlock Text="&#xE8B9;" FontFamily="{StaticResource IconFont}"
-                           FontSize="48" Foreground="#40FFFFFF" HorizontalAlignment="Center"/>
-                <TextBlock Text="{Binding EmptyText}" Foreground="#80FFFFFF"
+                           FontSize="48" Foreground="#3DFFFFFF" HorizontalAlignment="Center"/>
+                <TextBlock Text="{Binding EmptyText}" Foreground="#99FFFFFF"
                            FontSize="14" HorizontalAlignment="Center" Margin="0,12,0,0"/>
             </StackPanel>
+
+            <TextBlock Text="{Binding FolderStatus}" Foreground="#99FFFFFF" Margin="28,10,28,0"
+                       VerticalAlignment="Top" IsHitTestVisible="False"/>
 
             <!-- Timeline image list -->
             <ListBox x:Name="ImageListBox"
@@ -54,18 +73,20 @@
                      VirtualizingPanel.CacheLength="5"
                      VirtualizingPanel.CacheLengthUnit="Item"
                      SelectionMode="Extended"
-                     Margin="24,18,24,22" Padding="16" Background="#4018222F" BorderBrush="#2BFFFFFF" BorderThickness="1">
+                     PreviewMouseMove="ImageListBox_PreviewMouseMove"
+                     SelectionChanged="SelectionChanged"
+                     Margin="24,32,24,16" Padding="0" Background="Transparent" BorderThickness="0">
                 <ListBox.ItemTemplate>
                     <DataTemplate>
                         <StackPanel Margin="0,0,0,8">
                             <!-- Day header -->
                             <Grid Margin="0,0,0,10">
                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                    <TextBlock Text="{Binding DateHeader}"
-                                               FontSize="18" FontWeight="SemiBold"
+                                    <TextBlock Text="{Binding Date, StringFormat=yyyy-MM-dd}"
+                                               FontSize="14"
                                                Foreground="White"/>
                                     <TextBlock Text="{Binding CountText}"
-                                               FontSize="13" Foreground="#60FFFFFF"
+                                               FontSize="13" Foreground="#5CFFFFFF"
                                                VerticalAlignment="Center" Margin="12,0,0,0"/>
                                 </StackPanel>
                             </Grid>
@@ -78,9 +99,9 @@
                                 </ItemsControl.ItemsPanel>
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
-                                        <Border Width="180" Height="120" Margin="0,0,6,6"
+                                        <Border Width="206" Height="116" Margin="0,0,12,14"
                                                 CornerRadius="6" ClipToBounds="True"
-                                                Background="#1AFFFFFF"
+                                                Background="{StaticResource SubtleFillHoverBrush}"
                                                 Cursor="Hand">
                                             <Border.Style>
                                                 <Style TargetType="Border">
@@ -93,17 +114,19 @@
                                                        RenderOptions.BitmapScalingMode="HighQuality"/>
                                                 <!-- Time overlay -->
                                                 <Border VerticalAlignment="Bottom"
-                                                        Background="#A0000000" Padding="6,3">
+                                                        Background="{StaticResource AppSurfaceBrush}" Padding="6,3">
                                                     <TextBlock Text="{Binding SaveTime, StringFormat='HH:mm'}"
-                                                               FontSize="11" Foreground="#B0FFFFFF"/>
+                                                               FontSize="11" Foreground="#D9FFFFFF"/>
                                                 </Border>
                                                 <!-- Placeholder -->
                                                 <TextBlock Text="&#xE8B9;"
                                                            FontFamily="{StaticResource IconFont}"
-                                                           FontSize="28" Foreground="#30FFFFFF"
+                                                           FontSize="28" Foreground="#26FFFFFF"
                                                            HorizontalAlignment="Center"
                                                            VerticalAlignment="Center"
                                                            Visibility="{Binding PlaceholderVisible}"/>
+                                                <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}" HorizontalAlignment="Left" VerticalAlignment="Top"
+                                                          Visibility="{Binding DataContext.IsMultiSelect, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVis}}" Margin="6" ToolTip="选择图片" Click="SelectionChanged"/>
                                             </Grid>
                                         </Border>
                                     </DataTemplate>
@@ -115,32 +138,45 @@
             </ListBox>
 
             <!-- Fullscreen image overlay -->
-            <Border x:Name="ImageOverlay" Background="#E0000000"
+            <Border x:Name="ImageOverlay" Background="{StaticResource AppSurfaceBrush}"
                     Visibility="Collapsed"
+                    Focusable="True"
                     Cursor="Hand"
                     MouseLeftButtonDown="ImageOverlay_Click"
                     PreviewKeyDown="ImageOverlay_KeyDown">
                 <Grid>
+                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                    <StackPanel Grid.Row="0" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="40,10,40,8">
+                        <Button Content="上一张" Click="ViewerPrevious_Click" Margin="3" Padding="9,4"/>
+                        <Button Content="下一张" Click="ViewerNext_Click" Margin="3" Padding="9,4"/>
+                        <Button Content="－" Click="ViewerZoomOut_Click" Margin="3" Padding="9,4"/>
+                        <TextBlock x:Name="ZoomText" Text="100%" Foreground="White" VerticalAlignment="Center" Margin="8,0"/>
+                        <Button Content="＋" Click="ViewerZoomIn_Click" Margin="3" Padding="9,4"/>
+                        <Button Content="复制图片" Click="ViewerCopy_Click" Margin="3" Padding="9,4"/>
+                    </StackPanel>
+                    <ScrollViewer x:Name="ViewerViewport" Grid.Row="1" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" Style="{StaticResource DarkScrollViewer}" Margin="16,0" ClipToBounds="True">
                     <Image x:Name="OverlayImage"
                            Stretch="Uniform"
                            HorizontalAlignment="Center"
                            VerticalAlignment="Center"
-                           MaxWidth="{Binding ActualWidth, ElementName=ImageOverlay}"
-                           MaxHeight="{Binding ActualHeight, ElementName=ImageOverlay}"
-                           Margin="40"/>
+                           MaxWidth="{Binding ViewportWidth, ElementName=ViewerViewport}"
+                           MaxHeight="{Binding ViewportHeight, ElementName=ViewerViewport}"
+                           Margin="0"/>
+                    </ScrollViewer>
                     <!-- Close hint -->
-                    <TextBlock Text="&#xE8BB;" FontFamily="{StaticResource IconFont}"
-                               FontSize="20" Foreground="#80FFFFFF"
-                               HorizontalAlignment="Right" VerticalAlignment="Top"
-                               Margin="0,12,16,0" IsHitTestVisible="False"/>
+                    <Button x:Name="ViewerCloseButton" Content="&#xE8BB;" Style="{StaticResource IconButton}" Click="ViewerClose_Click"
+                            Width="32" Height="32" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,10,12,0"
+                            ToolTip="关闭图片预览" AutomationProperties.Name="关闭图片预览"/>
                     <!-- File info -->
-                    <StackPanel x:Name="OverlayInfo" VerticalAlignment="Bottom"
-                                HorizontalAlignment="Left" Margin="16,0,0,16"
+                    <StackPanel x:Name="OverlayInfo" Grid.Row="2" VerticalAlignment="Bottom"
+                                HorizontalAlignment="Left" Margin="16,8,16,12"
                                 IsHitTestVisible="False">
                         <TextBlock x:Name="OverlayFileName"
-                                   FontSize="13" Foreground="#B0FFFFFF"/>
+                                   FontSize="13" Foreground="#D9FFFFFF"/>
                         <TextBlock x:Name="OverlayFileDate"
-                                   FontSize="12" Foreground="#80FFFFFF" Margin="0,2,0,0"/>
+                                   FontSize="12" Foreground="#99FFFFFF" Margin="0,2,0,0"/>
+                        <TextBlock x:Name="OverlayMeta" FontSize="12" Foreground="#99FFFFFF" Margin="0,2,0,0"/>
+                        <TextBlock x:Name="OverlayStatus" FontSize="12" Foreground="#D9FFFFFF" Margin="0,2,0,0"/>
                     </StackPanel>
                 </Grid>
             </Border>

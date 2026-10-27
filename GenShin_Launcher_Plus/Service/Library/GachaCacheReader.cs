@@ -14,6 +14,7 @@ public static class GachaCacheReader
 {
     public static async Task<string> FindAsync(GameBiz biz, string installPath, CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         string folder = biz.Game switch
         {
             "genshin" => biz.IsGlobalServer() ? "GenshinImpact_Data" : "YuanShen_Data",
@@ -49,6 +50,7 @@ public static class GachaCacheReader
                     try
                     {
                         GachaSyncService.ParseAuthorization(match.Value, biz);
+                        if (!IsRecordPage(new Uri(match.Value), biz)) continue;
                         latest = match.Value;
                     }
                     catch (InvalidDataException) { }
@@ -58,5 +60,25 @@ public static class GachaCacheReader
             if (latest != null) return latest;
         }
         throw new InvalidDataException("没有找到有效记录链接，请在游戏中重新打开记录页面后再试。");
+    }
+
+    private static bool IsRecordPage(Uri uri, GameBiz biz)
+    {
+        var endpoint = new Uri(GachaSyncService.GetConfiguration(biz).Endpoint);
+        if (uri.Host == endpoint.Host)
+            return uri.AbsolutePath == endpoint.AbsolutePath ||
+                (biz.Game == "starrail" && uri.AbsolutePath == endpoint.AbsolutePath.Replace("getGachaLog", "getLdGachaLog"));
+        string prefix = biz.Game switch
+        {
+            "genshin" => biz.IsGlobalServer() ? "/genshin/event/e20190909gacha" : "/hk4e/event/e20190909gacha",
+            "starrail" => "/hkrpg/event/e20211215gacha",
+            "zzz" => "/nap/event/e20230424gacha",
+            _ => "",
+        };
+        // Normal wish history must not select surveys, other games or Beyond
+        // history merely because they share an official host and authkey.
+        string path = uri.AbsolutePath;
+        return prefix.Length > 0 && (path == prefix || path.StartsWith(prefix + "/", StringComparison.Ordinal) ||
+            path == prefix + "-v2" || path.StartsWith(prefix + "-v2/", StringComparison.Ordinal));
     }
 }

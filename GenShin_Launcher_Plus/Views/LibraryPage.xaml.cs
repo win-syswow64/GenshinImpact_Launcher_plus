@@ -13,7 +13,9 @@ public partial class LibraryPage : UserControl
         var app = App.Current;
         var viewModel = new LibraryPageViewModel(app.DataModel.ActiveBiz, app.DataModel.ActiveGame?.DisplayName ?? "",
             app.DataModel.GetExactGamePath(app.DataModel.ActiveBiz.Value) ?? "",
-            app.Services.GetRequiredService<GachaArchiveService>(), app.Services.GetRequiredService<PlayTimeService>());
+            app.Services.GetRequiredService<GachaArchiveService>(), app.Services.GetRequiredService<PlayTimeService>(),
+            app.Services.GetRequiredService<GachaMetadataService>(),
+            app.Services.GetRequiredService<Service.Runtime.CloudGameService>());
         DataContext = viewModel;
         LibraryTabs.SelectedIndex = initialTab == 2 && !viewModel.SupportsCloud ? 1 : initialTab;
         Loaded += async (_, _) => await viewModel.LoadAsync();

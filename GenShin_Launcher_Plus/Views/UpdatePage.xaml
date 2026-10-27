@@ -15,17 +15,17 @@
                 </Grid.RowDefinitions>
                 <Grid Grid.Row="0" Margin="0,0,0,20">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                    <Border Width="44" Height="44" Background="#2AFFFFFF" CornerRadius="12">
+                    <Border Width="44" Height="44" Background="{StaticResource ControlFillBrush}" CornerRadius="12">
                         <TextBlock Text="&#xE777;" FontFamily="{StaticResource IconFont}" FontSize="20" Foreground="{DynamicResource AccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
                     <TextBlock Grid.Column="1" Text="{Binding Title}" Style="{StaticResource SubtitleText}" Foreground="White" VerticalAlignment="Center" Margin="14,0,0,0"/>
                 </Grid>
                 <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Margin="0,0,0,16" MaxHeight="320">
-                    <TextBlock Text="{Binding Notify}" Foreground="#DFFFFFFF" FontSize="14" TextWrapping="Wrap" LineHeight="22"/>
+                    <TextBlock Text="{Binding Notify}" Foreground="#FFFFFFFF" FontSize="14" TextWrapping="Wrap" LineHeight="22"/>
                 </ScrollViewer>
                 <Grid Grid.Row="2" Margin="0,0,0,22">
                     <ProgressBar Style="{DynamicResource AccentProgressBar}" Maximum="{Binding DFC.DownloadBarMax}" Value="{Binding DFC.DownloadBarValue}" Visibility="{Binding ViewControlVisibility}" Height="6" VerticalAlignment="Center"/>
-                    <TextBlock Text="{Binding DFC.DownloadLabel}" Foreground="#BFFFFFFF" FontSize="12" Visibility="{Binding ViewControlVisibility}" HorizontalAlignment="Right"/>
+                    <TextBlock Text="{Binding DFC.DownloadLabel}" Foreground="#D9FFFFFF" FontSize="12" Visibility="{Binding ViewControlVisibility}" HorizontalAlignment="Right"/>
                 </Grid>
                 <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right">
                     <CheckBox Content="{Binding languages.UseGlobalUrl}" IsChecked="{Binding UseGlobalUrlCheck}" Style="{StaticResource ToggleSwitch}" VerticalAlignment="Center" Margin="0,0,24,0"/>

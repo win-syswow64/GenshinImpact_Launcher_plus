@@ -18,11 +18,10 @@ namespace GenShin_Launcher_Plus.Views
 
         private void SettingPage_Loaded(object sender, RoutedEventArgs e)
         {
-            // Auto-load backgrounds when the theme tab is visible
-            if (ViewModel.IsProgramMode)
-            {
-                ViewModel.RefreshBackgroundsCommand.Execute(null);
-            }
+            // Both the game background tab and the program theme tab use the same
+            // background browser. Load it when settings are opened so the page is
+            // immediately usable instead of showing an empty panel.
+            ViewModel.RefreshBackgroundsCommand.Execute(null);
         }
 
         public void RefreshForActiveGame()

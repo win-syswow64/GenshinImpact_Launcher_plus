@@ -1,0 +1,19 @@
+{
+  "date": "2026-10-02",
+  "timezone": "Asia/Shanghai",
+  "scope": "Current local working tree, including uncommitted development changes; not a published release certification",
+  "build": {"configuration": "Release", "application": "PASS", "tests": "PASS", "warnings": 0, "errors": 0},
+  "regression": {"passed": 649, "failed": 0},
+  "runtimeUi": {"passed": 75, "failed": 0, "featureRoutes": 36, "sizes": [[980, 620], [1280, 800]], "extraChecks": ["startup", "tools", "search-and-button-navigation"]},
+  "officialDownloads": {
+    "passed": 75,
+    "failed": 0,
+    "games": ["genshin_cn", "genshin_global", "genshin_bilibili", "starrail_cn", "starrail_global", "starrail_bilibili", "zzz_cn", "zzz_global", "zzz_bilibili", "honkai3_cn", "honkai3_global", "honkai3_os", "honkai3_jp", "honkai3_kr", "honkai3_asia"],
+    "stages": ["metadata", "manifest", "chunk", "repair", "resume"],
+    "maxManifestBytes": 33554432,
+    "maxSampleFileBytes": 2097152,
+    "restrictedNetworkAttempt": "Requests failed before enabling network access for isolated verification; all stages passed on network-enabled rerun"
+  },
+  "website": {"browser": "Microsoft Edge", "passed": 22, "failed": 0, "widths": [1440, 1024, 768, 390, 320], "automatedAccessibility": "No WCAG 2.1 AA violations detected on homepage and report; not a full manual accessibility certification"},
+  "notVerified": ["Full game installation or upgrade", "Launching and entering a real game", "Real game account switching", "Real account-dependent community API coverage", "Refreshing expired gacha authorization and downloading real history", "All button side effects, gamepad, overlay and DPI combinations", "Windows x86 or ARM64 execution", "Long-term stability"]
+}

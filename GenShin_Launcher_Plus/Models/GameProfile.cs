@@ -42,7 +42,10 @@ namespace GenShin_Launcher_Plus.Models
                     foreach (var biz in GetSupportedServers())
                     {
                         var path = data.GetExactGamePath(biz.Value);
-                        if (!string.IsNullOrWhiteSpace(path) && File.Exists(Path.Combine(path, GetExeName(biz))))
+                        var configuredExe = GenShin_Launcher_Plus.Service.GameStateService.GetConfiguredExecutableName(path);
+                        if (!string.IsNullOrWhiteSpace(path) &&
+                            ((configuredExe != null && File.Exists(Path.Combine(path, configuredExe))) ||
+                             File.Exists(Path.Combine(path, GetExeName(biz)))))
                             return true;
                     }
                 }
@@ -67,8 +70,24 @@ namespace GenShin_Launcher_Plus.Models
         public string GetDataFolder(GameBiz biz) =>
             biz.IsChinaServer() || biz.IsBilibili() ? CnDataFolder : GlobalDataFolder;
 
-        public string GetRegistryKey(GameBiz biz) =>
-            biz.IsChinaServer() || biz.IsBilibili() ? CnRegistryKey : GlobalRegistryKey;
+        public string GetRegistryKey(GameBiz biz)
+        {
+            if (biz.Game == "honkai3")
+            {
+                return biz.Value switch
+                {
+                    GameBiz.honkai3_jp => @"HKEY_CURRENT_USER\Software\miHoYo\崩壊3rd",
+                    GameBiz.honkai3_kr => @"HKEY_CURRENT_USER\Software\miHoYo\붕괴3rd",
+                    GameBiz.honkai3_os => @"HKEY_CURRENT_USER\Software\miHoYo\Honkai Impact 3",
+                    GameBiz.honkai3_asia => @"HKEY_CURRENT_USER\Software\miHoYo\崩壞3rd",
+                    _ => biz.IsChinaServer() ? CnRegistryKey : GlobalRegistryKey,
+                };
+            }
+            return biz.IsChinaServer() || biz.IsBilibili() ? CnRegistryKey : GlobalRegistryKey;
+        }
+
+        public string GetSdkRegistryValue(GameBiz biz)
+            => biz.IsChinaServer() || biz.IsBilibili() ? CnSdkRegistryValue : GlobalSdkRegistryValue;
 
         /// <summary>
         /// Returns all supported GameBiz values for this game.
@@ -82,6 +101,13 @@ namespace GenShin_Launcher_Plus.Models
             };
             if (!string.IsNullOrEmpty(BilibiliSdkPath))
                 servers.Add($"{Id}_bilibili");
+            if (Id == "honkai3")
+            {
+                servers.Add(GameBiz.honkai3_os);
+                servers.Add(GameBiz.honkai3_jp);
+                servers.Add(GameBiz.honkai3_kr);
+                servers.Add(GameBiz.honkai3_asia);
+            }
             return servers;
         }
     }

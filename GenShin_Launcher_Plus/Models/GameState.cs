@@ -19,6 +19,10 @@ public enum GameState
     Running = 5,
     /// <summary>Install/update completed</summary>
     InstallComplete = 6,
+    /// <summary>Game is not released yet.</summary>
+    ComingSoon = 7,
+    /// <summary>Game can be reserved but cannot be installed yet.</summary>
+    ReservationAvailable = 8,
 }
 
 /// <summary>
@@ -31,6 +35,8 @@ public enum GameInstallOperation
     PreDownload = 2,
     Verify = 3,
     Repair = 4,
+    Audio = 5,
+    Uninstall = 6,
 }
 
 /// <summary>
@@ -46,4 +52,5 @@ public enum GameInstallState
     Finished = 5,
     Error = 6,
     Paused = 7,
+    Stopped = 8,
 }

@@ -16,13 +16,21 @@ namespace GenShin_Launcher_Plus.Service;
 /// </summary>
 public static class GameStateService
 {
-    public static async Task<Version?> GetLocalVersionAsync(string gameBiz, string installPath, CancellationToken ct = default)
+    public static async Task<Version?> GetLocalVersionAsync(string gameBiz, string? installPath, CancellationToken ct = default)
     {
+        ct.ThrowIfCancellationRequested();
+        if (string.IsNullOrWhiteSpace(installPath) || !Directory.Exists(installPath)) return null;
         var configured = GetLocalVersion(installPath);
         if (configured != null) return configured;
         var profile = GameProfiles.FindById(new GameBiz(gameBiz).Game);
         if (profile == null) return null;
-        var exe = Path.Combine(installPath, profile.GetExeName(new GameBiz(gameBiz)));
+        var configuredExe = (await HoYoPlayApiService.GetGameConfigAsync(gameBiz, ct))?.ExeFileName;
+        var exeName = string.IsNullOrWhiteSpace(configuredExe)
+            ? profile.GetExeName(new GameBiz(gameBiz))
+            : Path.GetFileName(configuredExe);
+        if (string.IsNullOrWhiteSpace(exeName))
+            exeName = profile.GetExeName(new GameBiz(gameBiz));
+        var exe = Path.Combine(installPath, exeName);
         if (!File.Exists(exe)) return null;
         try
         {
@@ -47,8 +55,9 @@ public static class GameStateService
     /// <summary>
     /// Get the local game version from config.ini
     /// </summary>
-    public static Version? GetLocalVersion(string installPath)
+    public static Version? GetLocalVersion(string? installPath)
     {
+        if (string.IsNullOrWhiteSpace(installPath)) return null;
         try
         {
             var configPath = Path.Combine(installPath, "config.ini");
@@ -69,7 +78,7 @@ public static class GameStateService
     /// Check if the game exe exists in the install path
     /// </summary>
     public static bool IsGameInstalled(
-        string installPath,
+        string? installPath,
         GameProfile profile,
         GameBiz biz,
         bool trustExplicitPath = false)
@@ -90,8 +99,28 @@ public static class GameStateService
             if (registered == null || !PathsEqual(installPath, registered.Path))
                 return false;
         }
-        var exe = profile.GetExeName(biz);
+        var exe = GetConfiguredExecutableName(installPath) ?? profile.GetExeName(biz);
         return File.Exists(Path.Combine(installPath, exe));
+    }
+
+    public static string? GetConfiguredExecutableName(string installPath)
+    {
+        try
+        {
+            var configPath = Path.Combine(installPath, "config.ini");
+            if (!File.Exists(configPath)) return null;
+            foreach (var raw in File.ReadLines(configPath))
+            {
+                var index = raw.IndexOf('=');
+                if (index <= 0 || !raw[..index].Trim().Equals("exe_file_name", StringComparison.OrdinalIgnoreCase))
+                    continue;
+                var value = raw[(index + 1)..].Trim().Trim('"');
+                var name = Path.GetFileName(value);
+                return string.IsNullOrWhiteSpace(name) ? null : name;
+            }
+        }
+        catch { }
+        return null;
     }
 
     private static bool PathsEqual(string left, string right)
@@ -109,9 +138,13 @@ public static class GameStateService
     /// <summary>
     /// Detect the current state of a game
     /// </summary>
-    public static async Task<GameStateInfo> DetectGameStateAsync(DataModel data, string gameBiz, CancellationToken ct = default)
+    public static Task<GameStateInfo> DetectGameStateAsync(DataModel data, string gameBiz, CancellationToken ct = default)
+        => DetectGameStateAsync(gameBiz, data.GetExactGamePath(gameBiz), ct);
+
+    /// <summary>Local status is available before any network requests, even on first launch.</summary>
+    internal static GameStateInfo DetectLocalGameState(string gameBiz, string? installPath)
     {
-        var info = new GameStateInfo { GameBiz = gameBiz };
+        var info = new GameStateInfo { GameBiz = gameBiz, InstallPath = installPath ?? string.Empty };
         var profile = GameProfiles.FindById(new GameBiz(gameBiz).Game);
         if (profile == null)
         {
@@ -121,8 +154,6 @@ public static class GameStateService
 
         // Only the exact GameBiz path is valid here.  A legacy per-game
         // fallback can belong to a different server client.
-        var installPath = data.GetExactGamePath(gameBiz);
-        info.InstallPath = installPath;
         // This is the path stored explicitly for this GameBiz.  An older or
         // manually selected hard-link directory may not contain channel
         // metadata, so trust the mapping while still rejecting a positively
@@ -132,11 +163,29 @@ public static class GameStateService
             profile,
             new GameBiz(gameBiz),
             trustExplicitPath: true);
-        info.LocalVersion = await GetLocalVersionAsync(gameBiz, installPath, ct).ConfigureAwait(false);
+        info.LocalVersion = info.IsInstalled ? GetLocalVersion(installPath) : null;
+        info.State = info.IsInstalled ? GameState.Ready : GameState.NotInstalled;
+        return info;
+    }
+
+    /// <summary>Enrich a fixed game/path snapshot without reading mutable launcher settings.</summary>
+    public static async Task<GameStateInfo> DetectGameStateAsync(string gameBiz, string? installPath, CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+        var info = DetectLocalGameState(gameBiz, installPath);
+        if (GameProfiles.FindById(new GameBiz(gameBiz).Game) == null) return info;
+        if (info.IsInstalled && info.LocalVersion == null)
+            info.LocalVersion = await GetLocalVersionAsync(gameBiz, info.InstallPath, ct).ConfigureAwait(false);
 
         if (!info.IsInstalled)
         {
-            info.State = GameState.NotInstalled;
+            info.Availability = await HoYoPlayApiService.GetGameAvailabilityAsync(gameBiz, ct).ConfigureAwait(false);
+            if (info.Availability?.IsReservationEnabled == true)
+                info.State = GameState.ReservationAvailable;
+            else if (info.Availability?.IsComingSoon == true)
+                info.State = GameState.ComingSoon;
+            else
+                info.State = GameState.NotInstalled;
             // Still check for latest version
             var (latest, predownload) = await HoYoPlayApiService.GetLatestVersionsAsync(gameBiz, ct).ConfigureAwait(false);
             info.LatestVersion = latest;
@@ -158,7 +207,7 @@ public static class GameStateService
             }
             else if (info.PreDownloadVersion != null)
             {
-                info.State = IsPreDownloadFinished(installPath, info.LocalVersion?.ToString(), info.PreDownloadVersion)
+                    info.State = IsPreDownloadFinished(info.InstallPath, info.LocalVersion?.ToString(), info.PreDownloadVersion, gameBiz)
                     ? GameState.Ready
                     : GameState.PreDownloadAvailable;
             }
@@ -169,7 +218,7 @@ public static class GameStateService
         }
         else if (info.PreDownloadVersion != null)
         {
-            info.State = IsPreDownloadFinished(installPath, info.LocalVersion?.ToString(), info.PreDownloadVersion)
+            info.State = IsPreDownloadFinished(info.InstallPath, info.LocalVersion?.ToString(), info.PreDownloadVersion, gameBiz)
                 ? GameState.Ready
                 : GameState.PreDownloadAvailable;
         }
@@ -182,13 +231,19 @@ public static class GameStateService
         return info;
     }
 
-    public static bool IsPreDownloadFinished(string installPath, string? localVersion, string? preDownloadVersion)
+    public static bool IsPreDownloadFinished(string installPath, string? localVersion, string? preDownloadVersion, string? gameBiz = null)
     {
         if (string.IsNullOrWhiteSpace(installPath) || string.IsNullOrWhiteSpace(preDownloadVersion))
             return false;
 
         try
         {
+            if (!string.IsNullOrWhiteSpace(gameBiz) && PredownloadMarkerService.TryRead(installPath) != null)
+            {
+                return PredownloadMarkerService.IsCompleteAsync(
+                    installPath, gameBiz, localVersion, preDownloadVersion, null)
+                    .GetAwaiter().GetResult();
+            }
             var configPath = Path.Combine(installPath, "config.ini");
             if (!File.Exists(configPath))
                 return false;
@@ -217,12 +272,13 @@ public static class GameStateService
 
 public class GameStateInfo
 {
-    public string GameBiz { get; set; }
+    public string GameBiz { get; set; } = "";
     public GameState State { get; set; }
     public bool IsInstalled { get; set; }
-    public string InstallPath { get; set; }
-    public Version LocalVersion { get; set; }
-    public string LatestVersion { get; set; }
-    public string PreDownloadVersion { get; set; }
+    public string InstallPath { get; set; } = "";
+    public Version? LocalVersion { get; set; }
+    public string? LatestVersion { get; set; }
+    public string? PreDownloadVersion { get; set; }
+    public GameAvailabilityInfo? Availability { get; set; }
 }
 

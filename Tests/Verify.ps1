@@ -13,6 +13,10 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 & dotnet (Join-Path $output 'GenshinLauncherPlus.SmokeTests.dll')
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 if ($Preview) {
+    # Render the source XAML to artifacts/ui-redesign/ and refresh the UI/feature
+    # hand-off document in docs/ so both always match the catalog and the views.
+    & dotnet (Join-Path $output 'GenshinLauncherPlus.SmokeTests.dll') --ui-map $workspace
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     & dotnet (Join-Path $output 'GenshinLauncherPlus.SmokeTests.dll') --ui-preview $workspace
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }

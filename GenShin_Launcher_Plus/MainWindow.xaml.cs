@@ -1,7 +1,10 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Windows;
+using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -16,10 +19,11 @@ using LibVLCSharp.Shared;
 
 namespace GenShin_Launcher_Plus
 {
-    public partial class MainWindow : Window
+    public partial class MainWindow : Window, Service.Shell.IBackgroundPresenter
     {
         public MainWindowViewModel ViewModel { get; }
         private bool _navigatingBack;
+        private bool _exitRequested;
 
         public MainWindow()
         {
@@ -27,6 +31,8 @@ namespace GenShin_Launcher_Plus
             App.Current.ThisMainWindow = this;
             ViewModel = App.Current.Services.CreateMainWindowViewModel(this);
             DataContext = ViewModel;
+            Loaded += (_, _) => ViewModel.RefreshAccountOptions();
+            Activated += (_, _) => ViewModel.RefreshAccountOptionsPreservingSelection();
 
             double cfgW = App.Current.DataModel.MainWidth;
             double cfgH = App.Current.DataModel.MainHeight;
@@ -39,6 +45,53 @@ namespace GenShin_Launcher_Plus
 
             Closed += (_, _) => StopVideoPlayback();
         }
+
+        // ==================== Close behaviour (B7-07) ====================
+
+        /// <summary>Marks the close as a real exit; the tray menu and the explicit exit path call this first.</summary>
+        public void RequestExit() => _exitRequested = true;
+
+        protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
+        {
+            var behavior = (Service.Shell.CloseBehavior)Math.Clamp(App.Current.DataModel.CloseBehaviorSetting, 0, 2);
+            var decision = Service.Shell.CloseBehaviorPolicy.Decide(behavior, _exitRequested, AnyInstallTaskActive());
+            switch (decision.Action)
+            {
+                case Service.Shell.WindowCloseAction.HideToTray:
+                    e.Cancel = true;
+                    Hide();
+                    App.Current?.ShowTrayHint(decision.Warning);
+                    return;
+                case Service.Shell.WindowCloseAction.MinimizeToTaskbar:
+                    e.Cancel = true;
+                    WindowState = WindowState.Minimized;
+                    return;
+                default:
+                    base.OnClosing(e);
+                    return;
+            }
+        }
+
+        private static bool AnyInstallTaskActive()
+        {
+            var coordinator = Service.GameInstallCoordinator.Shared;
+            return Models.GameProfiles.All.Any(profile => coordinator.HasActiveTaskForProduct(profile.Id));
+        }
+
+        Service.Shell.BackgroundPlaybackState Service.Shell.IBackgroundPresenter.Playback => BackgroundPlayback;
+
+        void Service.Shell.IBackgroundPresenter.ApplyImage(string? path) => SetBackgroundImage(path ?? "");
+
+        void Service.Shell.IBackgroundPresenter.ApplyVideo(string videoPath, string? overlayImagePath, string? fallbackImagePath)
+            => SetBackgroundVideo(videoPath, overlayImagePath, fallbackImagePath);
+
+        void Service.Shell.IBackgroundPresenter.ApplyResource(string uriString) => SetBackgroundResource(uriString);
+
+        void Service.Shell.IBackgroundPresenter.ApplyAudioState() => ApplyBackgroundAudio();
+
+        void Service.Shell.IBackgroundPresenter.SetPaused(bool paused) => SetBackgroundPaused(paused);
+
+        void Service.Shell.IBackgroundPresenter.ReportFailure(string message) => ReportBackgroundFailure(message);
 
         private void TopBar_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
         {
@@ -91,6 +144,159 @@ namespace GenShin_Launcher_Plus
             PageOverlay.BeginAnimation(UIElement.OpacityProperty, overlayFade);
         }
 
+        // ==================== Gamepad navigation (B6-04) ====================
+
+        /// <summary>
+        /// Moves keyboard focus or activates the focused control for the
+        /// controller. Only the launcher's own focus is touched; no input is
+        /// synthesized into other applications.
+        /// </summary>
+        public void HandleGamepadNavigation(Service.Runtime.Gamepad.GamepadUiAction action)
+        {
+            if (!IsVisible) return;
+            // The controller is polled on a timer thread, so focus work must be
+            // marshalled back to the window's dispatcher.
+            if (!Dispatcher.CheckAccess())
+            {
+                Dispatcher.BeginInvoke(new Action(() => HandleGamepadNavigation(action)));
+                return;
+            }
+            try
+            {
+                switch (action)
+                {
+                    case Service.Runtime.Gamepad.GamepadUiAction.Up:
+                        MoveFocusChecked(FocusNavigationDirection.Up);
+                        break;
+                    case Service.Runtime.Gamepad.GamepadUiAction.Down:
+                        MoveFocusChecked(FocusNavigationDirection.Down);
+                        break;
+                    case Service.Runtime.Gamepad.GamepadUiAction.Left:
+                        MoveFocusChecked(FocusNavigationDirection.Left);
+                        break;
+                    case Service.Runtime.Gamepad.GamepadUiAction.Right:
+                        MoveFocusChecked(FocusNavigationDirection.Right);
+                        break;
+                    case Service.Runtime.Gamepad.GamepadUiAction.Confirm:
+                        ConfirmFocusedElement();
+                        break;
+                    case Service.Runtime.Gamepad.GamepadUiAction.Back:
+                        NavigateBack();
+                        break;
+                    case Service.Runtime.Gamepad.GamepadUiAction.Menu:
+                        ViewModel.NavigateHome();
+                        ViewModel.RefreshNavVisibility();
+                        break;
+                }
+            }
+            catch (Exception ex)
+            {
+                Logger.Warn($"Gamepad navigation failed: {ex.Message}", "Gamepad");
+            }
+        }
+
+        private void MoveFocusChecked(FocusNavigationDirection direction)
+        {
+            if (Keyboard.FocusedElement is null)
+            {
+                MoveFocus(new TraversalRequest(FocusNavigationDirection.First));
+                return;
+            }
+            MoveFocus(new TraversalRequest(direction));
+        }
+
+        private void ConfirmFocusedElement()
+        {
+            if (Keyboard.FocusedElement is UIElement element)
+            {
+                var peer = UIElementAutomationPeer.CreatePeerForElement(element);
+                if (peer?.GetPattern(PatternInterface.Invoke) is IInvokeProvider invoke)
+                {
+                    invoke.Invoke();
+                    return;
+                }
+                if (peer?.GetPattern(PatternInterface.SelectionItem) is ISelectionItemProvider item)
+                {
+                    item.Select();
+                    return;
+                }
+            }
+            MoveFocus(new TraversalRequest(FocusNavigationDirection.Next));
+        }
+
+        // ==================== Background: colour, video state (B7-02) ====================
+
+        private static IReadOnlyList<string?> _activeBackgroundFiles = Array.Empty<string?>();
+
+        /// <summary>Files the window is currently showing; used to protect in-use cache entries.</summary>
+        public static IReadOnlyList<string?> ActiveBackgroundFiles => _activeBackgroundFiles;
+
+        /// <summary>Playback state mirrored from the actual player, exposed to the gallery page.</summary>
+        public Service.Shell.BackgroundPlaybackState BackgroundPlayback { get; } = new();
+
+        /// <summary>Applies the volume and mute state to whichever player is active.</summary>
+        public void ApplyBackgroundAudio()
+        {
+            int volume = BackgroundPlayback.Volume;
+            bool muted = BackgroundPlayback.IsMuted;
+            try
+            {
+                BackgroundVideo.Volume = volume / 100.0;
+                BackgroundVideo.IsMuted = muted;
+            }
+            catch { }
+            try
+            {
+                if (_vlcPlayer is not null)
+                {
+                    _vlcPlayer.Volume = volume;
+                    _vlcPlayer.Mute = muted;
+                }
+            }
+            catch (Exception ex)
+            {
+                Logger.Debug("Volume could not be applied: " + ex.GetType().Name, "BG");
+            }
+        }
+
+        public int SetBackgroundVolume(int volume)
+        {
+            int applied = BackgroundPlayback.SetVolume(volume);
+            ApplyBackgroundAudio();
+            return applied;
+        }
+
+        public bool SetBackgroundMuted(bool muted)
+        {
+            bool applied = BackgroundPlayback.SetMuted(muted);
+            ApplyBackgroundAudio();
+            return applied;
+        }
+
+        public void SetBackgroundPaused(bool paused)
+        {
+            if (paused) BackgroundPlayback.Pause();
+            else BackgroundPlayback.Play();
+            try
+            {
+                if (paused) BackgroundVideo.Pause();
+                else if (BackgroundVideo.Source is not null) BackgroundVideo.Play();
+            }
+            catch { }
+            try { _vlcPlayer?.SetPause(paused); }
+            catch (Exception ex) { Logger.Debug("Pause could not be applied: " + ex.GetType().Name, "BG"); }
+        }
+
+        /// <summary>A failed player must not leave the window empty; the caller applies the fallback image.</summary>
+        public void ReportBackgroundFailure(string message)
+        {
+            BackgroundPlayback.ReportDeviceError(message);
+            Logger.Warn(message, "BG");
+        }
+
+        private static void SetActiveBackgroundFiles(params string?[] files)
+            => _activeBackgroundFiles = files.Where(x => !string.IsNullOrEmpty(x)).ToArray();
+
         // ==================== Background: Static Image ====================
 
         public void SetBackgroundImage(string filePath)
@@ -99,6 +305,8 @@ namespace GenShin_Launcher_Plus
             try
             {
                 StopVideoPlayback();
+                BackgroundPlayback.DetachVideo();
+                SetActiveBackgroundFiles(filePath);
                 RestoreRootBackground();
                 if (!string.IsNullOrEmpty(filePath) && File.Exists(filePath))
                 {
@@ -147,6 +355,8 @@ namespace GenShin_Launcher_Plus
             try
             {
                 StopVideoPlayback();
+                BackgroundPlayback.DetachVideo();
+                SetActiveBackgroundFiles(uriString);
                 RestoreRootBackground();
                 BackgroundImage.Source = new BitmapImage(new Uri(uriString, UriKind.RelativeOrAbsolute));
                 BackgroundImage.Opacity = 1;
@@ -162,9 +372,14 @@ namespace GenShin_Launcher_Plus
                 StopVideoPlayback();
                 if (string.IsNullOrEmpty(videoPath) || !File.Exists(videoPath))
                 {
+                    BackgroundPlayback.DetachVideo();
+                    SetActiveBackgroundFiles();
                     if (!string.IsNullOrEmpty(fallbackImagePath)) SetBackgroundImage(fallbackImagePath);
                     return;
                 }
+                SetActiveBackgroundFiles(videoPath, overlayImagePath, fallbackImagePath);
+                BackgroundPlayback.AttachVideo(videoPath);
+                ApplyBackgroundAudio();
                 _videoFallbackPath = fallbackImagePath;
                 _lastVideoPath = videoPath;
                 _videoUsingMediaElement = false;
@@ -267,6 +482,7 @@ namespace GenShin_Launcher_Plus
                 VideoFrameImage.Source = null;
                 VideoFrameImage.Opacity = 0;
                 VideoOverlayImage.Opacity = 0;
+                BackgroundPlayback.DetachVideo();
             }
             catch { }
         }
@@ -305,7 +521,7 @@ namespace GenShin_Launcher_Plus
             if (ext is ".webm" or ".mkv")
                 Logger.Debug("MediaElement does not support " + ext + ", using VLC", "BG");
             else
-                Logger.Warn("MediaElement failed: " + e.ErrorException?.Message + ", using VLC", "BG");
+                ReportBackgroundFailure("背景视频通过 MediaElement 播放失败，已切换到其他播放方式：" + e.ErrorException?.Message);
             BackgroundVideo.Source = null;
             BackgroundVideo.Opacity = 0;
             FallbackToVlcOrStatic(_lastVideoPath ?? "", _videoFallbackPath);
@@ -346,7 +562,8 @@ namespace GenShin_Launcher_Plus
                 var libVLC = GetOrCreateLibVLC();
                 var player = new LibVLCSharp.Shared.MediaPlayer(libVLC)
                 {
-                    Mute = true,
+                    Mute = BackgroundPlayback.IsMuted,
+                    Volume = BackgroundPlayback.Volume,
                     EnableHardwareDecoding = true,
                 };
                 player.SetVideoFormatCallbacks(VlcFormat, VlcCleanup);
@@ -528,7 +745,7 @@ namespace GenShin_Launcher_Plus
 
         private void VlcPlayer_Error(object? sender, EventArgs e)
         {
-            Logger.Warn("VLC error, falling back to static image", "BG");
+            ReportBackgroundFailure("背景视频播放失败（VLC），已回退到静态背景。");
             Dispatcher.BeginInvoke(() => { StopVideoPlayback(); ShowFallbackImage(); });
         }
 

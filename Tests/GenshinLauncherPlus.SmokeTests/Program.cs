@@ -13,9 +13,55 @@ using GenShin_Launcher_Plus.Models.HoYoPlay;
 using GenShin_Launcher_Plus.Service;
 
 var failures = new List<string>();
+if (args.Length == 2 && args[0] == "--desktop-host")
+    return DesktopInteractionHost.Run(args[1]);
 var checks = 0;
+if (args.Length == 2 && args[0] == "--gacha-cache")
+    return await GachaCacheVerification.RunAsync(args[1]);
+if (args.Length >= 2 && args[0] == "--browser-windows")
+    return BrowserWindowVerification.Run(args[1], args.Length > 2 ? args[2] : null, args.Length > 3 ? args[3] : null);
+if (args.Length == 2 && args[0] == "--ui-runtime")
+    return RuntimeUiVerification.Run(args[1]);
+if (args.Length == 2 && args[0] == "--account-verification")
+    return AccountVerification.Run(args[1]);
+if (args.Length == 2 && args[0] == "--community-records")
+    return await AccountVerification.VerifyRecordsAsync(args[1]);
+if (args.Length == 2 && args[0] == "--live-download")
+    return await LiveDownloadVerification.RunAsync(args[1]);
+var checkResults = new List<object>();
+if (args.Length == 2 && args[0] == "--review-lock-owner")
+{
+    using var lease = await new GameInstallCoordinator().AcquireAsync(new GameInstallIdentity(
+        "genshin_cn", args[1], null, null, GameDownloadMode.Chunk, Array.Empty<string>()));
+    Console.WriteLine("acquired");
+    await System.Threading.Tasks.Task.Delay(Timeout.Infinite);
+    return 0;
+}
 if (args.Length == 2 && args[0] == "--ui-preview")
     return UiPreview.Run(args[1]);
+if (args.Length == 2 && args[0] == "--ui-map")
+{
+    Console.WriteLine("Wrote " + UiFeatureMap.Write(args[1]));
+    return 0;
+}
+if (args.Length >= 2 && args[0] == "--ui-layout")
+{
+    int width = args.Length > 2 && int.TryParse(args[2], out int w) ? w : 1280;
+    int height = args.Length > 3 && int.TryParse(args[3], out int h) ? h : 800;
+    int depth = args.Length > 4 && int.TryParse(args[4], out int d) ? d : 3;
+    return UiLayoutDump.Run(args[1], width, height, depth);
+}
+if (args.Length == 2 && args[0] == "--review-lock-probe")
+{
+    using var deadline = new CancellationTokenSource(500);
+    try
+    {
+        using var lease = await new GameInstallCoordinator().AcquireAsync(new GameInstallIdentity(
+            "genshin_cn", args[1], null, null, GameDownloadMode.Chunk, Array.Empty<string>()), deadline.Token);
+        return 1;
+    }
+    catch (OperationCanceledException) { return 0; }
+}
 
 void RejectsInvalidManifest(string name, byte[] bytes, SophonDownloadUrl url, SophonManifestFileInfo info)
 {
@@ -30,6 +76,7 @@ void RejectsInvalidManifest(string name, byte[] bytes, SophonDownloadUrl url, So
 void Check(string name, bool condition)
 {
     checks++;
+    checkResults.Add(new { name, passed = condition });
     if (!condition) failures.Add(name);
 }
 
@@ -200,10 +247,37 @@ var brokenVerification = new GameResourceVerificationResult { TotalFiles = 3, Va
 Check("Verification result reports missing or invalid resources", !brokenVerification.IsHealthy);
 
 await ReuseTests.RunAsync(Check);
+await B1Tests.RunAsync(Check);
+await B2Tests.RunAsync(Check);
+await B3Tests.RunAsync(Check);
+await B4Tests.RunAsync(Check);
+await AuthTests.RunAsync(Check);
+await NoticesTests.RunAsync(Check);
+await GachaPlusTests.RunAsync(Check);
+await WishImageTests.RunAsync(Check);
+await LauncherRegressionTests.RunAsync(Check);
+await BeyondTests.RunAsync(Check);
+await TimePlusTests.RunAsync(Check);
+await PlayTimeStatisticsTests.RunAsync(Check);
+AccountInfoTests.Run(Check);
+await GraphicsTests.RunAsync(Check);
+await BackgroundTasksTests.RunAsync(Check);
+await B5Tests.RunAsync(Check);
+await B6Tests.RunAsync(Check);
+await B7Tests.RunAsync(Check);
+await B8Tests.RunAsync(Check);
+await ReviewFixTests.RunAsync(Check);
 InstallProtocolTests.Run(Check);
 await LibraryTests.RunAsync(Check);
+ReservationTests.Run(Check);
 FeatureCatalogTests.Run(Check);
+FeaturePreviewTests.Run(Check);
 
+if (args.Length == 2 && args[0] == "--report")
+{
+    Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(args[1]))!);
+    File.WriteAllText(args[1], JsonSerializer.Serialize(new { timestamp = DateTimeOffset.UtcNow, checks, failures, results = checkResults }, new JsonSerializerOptions { WriteIndented = true }));
+}
 if (failures.Count == 0)
 {
     Console.WriteLine($"Smoke tests passed ({checks} checks).");

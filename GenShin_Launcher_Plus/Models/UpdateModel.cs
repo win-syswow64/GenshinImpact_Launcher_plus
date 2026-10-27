@@ -10,6 +10,13 @@
         public string PkgVersion { get; set; }
         public bool RequisiteUpdate { get; set; }
 
+        /// <summary>Optional file level manifest. When present the launcher uses the
+        /// diff based path; otherwise the published package is used as before.</summary>
+        public string ManifestUrl { get; set; }
+
+        /// <summary>Optional SHA-256 of the published package; empty means the channel
+        /// does not sign its packages, which is reported instead of assumed.</summary>
+        public string PackageHash { get; set; }
     }
 
     public class PkgUpdataModel
