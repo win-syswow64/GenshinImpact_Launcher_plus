@@ -14,9 +14,7 @@ using GenShin_Launcher_Plus.Models.HoYoPlay;
 namespace GenShin_Launcher_Plus.Service;
 
 /// <summary>
-/// Builds and starts one GameBiz launch request.  The request is explicit so
-/// third-party tools and command-shell mode cannot silently replace another
-/// server's executable or working directory.
+/// 按游戏区服构造启动请求，校验启动文件和工作目录，统一管理实际游戏进程。
 /// </summary>
 public sealed class GameLaunchService
 {
@@ -51,6 +49,25 @@ public sealed class GameLaunchService
         if (profile == null)
         {
             error = "未找到游戏配置。";
+            return null;
+        }
+
+        var (installedGame, installedServer) = GameSearchService.ReadInstalledIdentity(normalized);
+        if (installedGame != null && !string.Equals(installedGame, biz.Game, StringComparison.OrdinalIgnoreCase))
+        {
+            error = "所选目录属于其他游戏，请重新定位客户端。";
+            return null;
+        }
+        if (!biz.MatchesInstalledServer(installedServer))
+        {
+            error = $"所选目录属于 {installedServer} 服，请先定位当前区服的安装目录。";
+            return null;
+        }
+
+        if (biz.IsBilibili() && profile.BilibiliSdkPath is { } sdkPath
+            && !File.Exists(Path.Combine(normalized, profile.GetDataFolder(biz), sdkPath)))
+        {
+            error = "当前渠道客户端缺少登录 SDK，请通过资源修复重新安装。";
             return null;
         }
 

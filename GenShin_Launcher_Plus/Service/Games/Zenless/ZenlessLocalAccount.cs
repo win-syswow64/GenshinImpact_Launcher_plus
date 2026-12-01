@@ -1,7 +1,10 @@
 using System;
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
 using System.Web;
 using GenShin_Launcher_Plus.Models;
 
@@ -12,6 +15,39 @@ internal static class ZenlessLocalAccount
     private const string Record = "PreLoadSWURL:";
     private const int MaxLogs = 8;
     private const int MaxCharsPerLog = 1024 * 1024;
+    private sealed record RestoredAccount(GameBiz Biz, DateTime TimeUtc, string? Uid, byte[] LoginHash);
+    private static readonly ConcurrentDictionary<string, RestoredAccount> RestoredAccounts = new(StringComparer.OrdinalIgnoreCase);
+
+    internal static void RememberRestore(string registryKey, GameBiz biz, string? uid, byte[] login)
+        => RestoredAccounts[registryKey] = new(biz, DateTime.UtcNow, NormalizeUid(uid), SHA256.HashData(login));
+
+    internal static string? ReadUid(string registryKey, GameBiz biz, string? installPath, byte[]? login)
+    {
+        if (login == null || !HasLogin(login)) return null;
+        if (string.IsNullOrWhiteSpace(installPath))
+            installPath = GameSearchService.FindGamePath(GameProfiles.ZZZ, biz.Server);
+
+        // 切号后只读取更新的日志。未进游戏时用刚恢复、且快照一致的 UID。
+        RestoredAccounts.TryGetValue(registryKey, out var restored);
+        return ReadLastGameUid(installPath, biz, restored?.TimeUtc ?? default) ??
+            (restored != null && restored.Biz == biz &&
+                CryptographicOperations.FixedTimeEquals(restored.LoginHash, SHA256.HashData(login)) ? restored.Uid : null);
+    }
+
+    internal static bool HasLogin(ReadOnlySpan<byte> login)
+    {
+        var trimmed = login.Trim((byte)0);
+        return !trimmed.IsEmpty && !trimmed.SequenceEqual("null"u8);
+    }
+
+    internal static string? GetLoginFingerprint(string? snapshot)
+    {
+        var value = snapshot?.Trim('\0', ' ', '\r', '\n', '\t');
+        if (string.IsNullOrEmpty(value) || value == "null") return null;
+        return GetLoginFingerprint(Encoding.UTF8.GetBytes(snapshot!));
+    }
+
+    internal static string GetLoginFingerprint(byte[] login) => Convert.ToHexString(SHA256.HashData(login));
 
     internal static string? ReadLastGameUid(string? installPath, GameBiz biz, DateTime afterUtc = default)
     {
@@ -40,8 +76,7 @@ internal static class ZenlessLocalAccount
                 }
                 if (latest == null) continue;
 
-                // The launcher webview also logs device IDs elsewhere. Confirm
-                // this role has a nonempty per-user game save before using it.
+                // 网页日志也会出现设备标识，只接受存在对应本地角色存档的 UID。
                 var save = new FileInfo(Path.Combine(storage, $"USD_{latest}.bin"));
                 return save.Exists && save.Length > 0 && CrossServerReuseService.IsSafePath(installPath, save.FullName)
                     ? latest : null;

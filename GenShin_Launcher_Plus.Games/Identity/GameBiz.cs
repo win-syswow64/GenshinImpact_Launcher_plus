@@ -47,6 +47,11 @@
         public bool IsBilibili() => Server is "bilibili";
         public bool IsHonkai3Subregion() => Value is honkai3_os or honkai3_jp or honkai3_kr or honkai3_asia;
 
+        /// <summary>仅判断磁盘客户端的区服归属，安装目录仍按完整 GameBiz 保存。</summary>
+        public bool MatchesInstalledServer(string? detectedServer) => string.IsNullOrEmpty(detectedServer)
+            || string.Equals(Server, detectedServer, StringComparison.OrdinalIgnoreCase)
+            || (IsHonkai3Subregion() || Value == honkai3_global) && detectedServer is "global" or "os" or "jp" or "kr" or "asia";
+
         public override string ToString() => Value;
 
         public static implicit operator GameBiz(string? value) => new(value);

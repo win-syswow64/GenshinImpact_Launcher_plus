@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using GenShin_Launcher_Plus.Models;
 
 namespace GenShin_Launcher_Plus.Service.Library;
 
@@ -161,13 +162,8 @@ public sealed record PlayTimeMetrics(
 
 public static class GachaGameIds
 {
-    public static string FromLauncherGame(string game) => game switch
-    {
-        "genshin" => "hk4e",
-        "starrail" => "hkrpg",
-        "zzz" => "nap",
-        _ => throw new NotSupportedException($"Gacha archive is not supported for {game}.")
-    };
+    public static string FromLauncherGame(string game) => GameProfiles.FindById(game)?.Gacha?.ArchiveId
+        ?? throw new NotSupportedException($"{game} 尚未接入抽卡档案。");
 
-    public static bool IsSupported(string game) => game is "hk4e" or "hkrpg" or "nap" or "hk4e_ugc";
+    public static bool IsSupported(string game) => game == "hk4e_ugc" || GameProfiles.All.Any(profile => profile.Gacha?.ArchiveId == game);
 }

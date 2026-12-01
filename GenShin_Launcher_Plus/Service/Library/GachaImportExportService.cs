@@ -104,14 +104,11 @@ public static class GachaImportExportService
     {
         if (string.IsNullOrWhiteSpace(value)) return null;
         string text = value.Trim().ToLowerInvariant();
-        return text switch
-        {
-            "genshin" or "hk4e" or "hk4e_cn" or "hk4e_global" => "hk4e",
-            "starrail" or "hkrpg" or "hkrpg_cn" or "hkrpg_global" => "hkrpg",
-            "zzz" or "nap" or "nap_cn" or "nap_global" => "nap",
-            "genshin_beyond" or "hk4e_ugc" or "hk4eugc" => "hk4e_ugc",
-            _ => GachaGameIds.IsSupported(text) ? text : null,
-        };
+        if (text is "genshin_beyond" or "hk4e_ugc" or "hk4eugc") return "hk4e_ugc";
+        var profile = Models.GameProfiles.FindById(text) ?? Models.GameProfiles.FindByServiceId(text);
+        if (profile == null && Models.GameProfiles.FindChannel(text) is { } channel)
+            profile = Models.GameProfiles.FindById(channel.Biz.Game);
+        return profile?.Gacha?.ArchiveId;
     }
 
     private static string? Text(JToken? token)

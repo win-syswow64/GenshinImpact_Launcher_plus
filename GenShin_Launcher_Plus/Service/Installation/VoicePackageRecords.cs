@@ -15,18 +15,10 @@ internal static class VoicePackageRecords
             return config.AudioPackageScanFile;
         if (string.IsNullOrWhiteSpace(gameBiz)) return null;
 
-        // HoYoPlay publishes these paths for the supported channels. Keep
-        // local recognition and completion tracking available offline.
+        // 无法读取 HoYoPlay 配置时，仍能按游戏已知路径离线识别语音仓。
         var biz = new GameBiz(HoYoPlayGameMap.ToAppBiz(gameBiz));
-        if (!biz.IsKnown()) return null;
-        return biz.Game switch
-        {
-            "genshin" => $"{GameProfiles.Genshin.GetDataFolder(biz)}/Persistent/audio_lang_14",
-            "starrail" => "StarRail_Data/Persistent/AudioLaucherRecord.txt",
-            "zzz" => "ZenlessZoneZero_Data/Persistent/audio_lang_launcher",
-            "petitplanet" => "PetitPlanet_Data/Persistent/audio_lang",
-            _ => null,
-        };
+        var profile = GameProfiles.FindById(biz.Game);
+        return biz.IsKnown() && profile?.VoiceRecordPath is { } path ? $"{profile.GetDataFolder(biz)}/{path}" : null;
     }
 
     // A readable empty record is authoritative. Null allows older installs

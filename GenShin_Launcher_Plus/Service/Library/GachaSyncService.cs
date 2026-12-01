@@ -11,7 +11,7 @@ using Newtonsoft.Json.Linq;
 
 namespace GenShin_Launcher_Plus.Service.Library;
 
-/// <summary>Endpoint and pool mapping follows the local Starward.Core Gacha clients.</summary>
+/// <summary>抽卡同步复用分页、重试和去重流程，接口与卡池由各游戏配置提供。</summary>
 public sealed class GachaSyncService
 {
     private static readonly HttpClient Client = new(new HttpClientHandler { AllowAutoRedirect = false })
@@ -19,25 +19,21 @@ public sealed class GachaSyncService
     private readonly HttpClient _client;
     public GachaSyncService(HttpClient? client = null) => _client = client ?? Client;
 
-    internal static int GetTimezone(string game, string uid, string? region) => game == "nap" ? 0 : region switch
+    internal static int GetTimezone(string game, string uid, string? region) => GameProfiles.FindByServiceId(game)?.Gacha?.FixedTimezone ?? (region switch
     {
         "os_usa" or "prod_official_usa" => -5,
         "os_euro" or "prod_official_eur" => 1,
         _ => uid.FirstOrDefault() switch { '6' => -5, '7' => 1, _ => 8 }
-    };
+    });
 
     internal static (string Game, string Endpoint, int[] Types) GetConfiguration(GameBiz biz)
     {
-        var (game, path, types) = biz.Game switch
-        {
-            "genshin" => ("hk4e", "gacha_info", new[] { 100, 200, 301, 302, 500 }),
-            "starrail" => ("hkrpg", "common/hkrpg_gacha_record", new[] { 1, 2, 11, 12, 21, 22 }),
-            "zzz" => ("nap", "common/gacha_record", new[] { 1, 2, 3, 5, 102, 103 }),
-            _ => throw new NotSupportedException("This game does not support gacha synchronization.")
-        };
-        string host = $"public-operation-{game}" + (biz.IsGlobalServer() ? "-sg.hoyoverse.com" : ".mihoyo.com");
-        return (game, $"https://{host}/{path}/api/getGachaLog", types);
+        var profile = GetProfile(biz);
+        return (profile.ArchiveId, profile.GetEndpoint(biz), profile.PoolTypes.ToArray());
     }
+
+    internal static Games.Features.GameGachaProfile GetProfile(GameBiz biz) => GameProfiles.FindById(biz.Game)?.Gacha
+        ?? throw new NotSupportedException("当前游戏尚未接入抽卡同步。");
 
     internal static Dictionary<string, string> ParseAuthorization(string input, GameBiz biz)
     {
@@ -69,17 +65,16 @@ public sealed class GachaSyncService
         CancellationToken ct)
     {
         if (options.MaxPagesPerPool is < 1 or > 100_000) throw new ArgumentOutOfRangeException(nameof(options.MaxPagesPerPool));
-        var config = GetConfiguration(biz);
+        var profile = GetProfile(biz);
         var auth = ParseAuthorization(link, biz);
         if (!string.IsNullOrWhiteSpace(options.Language)) auth["lang"] = options.Language!;
         string query = string.Join("&", auth.Select(x => Uri.EscapeDataString(x.Key) + "=" + Uri.EscapeDataString(x.Value)));
         var result = new List<GachaRow>();
         string? account = options.AccountUid;
 
-        foreach (int type in config.Types)
+        foreach (int type in profile.PoolTypes)
         {
-            string endpoint = biz.Game == "starrail" && type is 21 or 22
-                ? config.Endpoint.Replace("getGachaLog", "getLdGachaLog") : config.Endpoint;
+            string endpoint = profile.GetEndpoint(biz, type);
             string end = "0";
             var seen = new HashSet<string>();
             for (int page = 1; ; page++)
@@ -89,7 +84,7 @@ public sealed class GachaSyncService
                 progress?.Report($"Reading gacha pool {type}, page {page}...");
                 if (options.RequestDelayMilliseconds > 0)
                     await Task.Delay(options.RequestDelayMilliseconds, ct).ConfigureAwait(false);
-                string parameter = biz.Game == "zzz" ? "real_gacha_type" : "gacha_type";
+                string parameter = profile.PoolQueryParameter;
                 string url = $"{endpoint}?{query}&{parameter}={type}&page={page}&size=20&end_id={end}";
                 JObject response;
                 try
@@ -117,7 +112,7 @@ public sealed class GachaSyncService
                     if (!long.TryParse(id, NumberStyles.None, CultureInfo.InvariantCulture, out long recordId) || recordId <= 0 || !seen.Add(id))
                         throw new InvalidDataException("Gacha pagination did not advance.");
                     long knownId = options.FullSync || options.ExistingRows is null ? 0 : options.ExistingRows
-                        .Where(x => x.Game == config.Game && x.Uid == uid && x.Pool == type.ToString(CultureInfo.InvariantCulture))
+                        .Where(x => x.Game == profile.ArchiveId && x.Uid == uid && x.Pool == type.ToString(CultureInfo.InvariantCulture))
                         .Select(x => long.TryParse(x.Id, NumberStyles.None, CultureInfo.InvariantCulture, out var known) ? known : 0)
                         .DefaultIfEmpty(0).Max();
                     if (!options.FullSync && knownId > 0 && recordId <= knownId)
@@ -126,11 +121,12 @@ public sealed class GachaSyncService
                         continue;
                     }
                     var copy = (JObject)item.DeepClone();
-                    if (biz.Game == "zzz" && copy["real_gacha_type"] != null) copy["gacha_type"] = copy["real_gacha_type"]!.DeepClone();
+                    if (parameter != "gacha_type" && copy[parameter] is { } actualPool)
+                        copy["gacha_type"] = actualPool.DeepClone();
                     if (copy["lang"] is null && auth.GetValueOrDefault("lang") is { } responseLanguage)
                         copy["lang"] = responseLanguage;
-                    int timezone = GetTimezone(config.Game, uid, auth.GetValueOrDefault("region"));
-                    result.Add(new GachaRow(config.Game, uid, timezone, copy) { Language = Text(copy["lang"]) ?? auth.GetValueOrDefault("lang") });
+                    int timezone = GetTimezone(profile.ArchiveId, uid, auth.GetValueOrDefault("region"));
+                    result.Add(new GachaRow(profile.ArchiveId, uid, timezone, copy) { Language = Text(copy["lang"]) ?? auth.GetValueOrDefault("lang") });
                 }
                 if (pageReachedExisting) break;
                 string next = Text(list.Last!["id"]);

@@ -17,6 +17,7 @@ public sealed class GameProfile
     public GameSettingsProfile Settings { get; init; } = GameSettingsProfile.Unsupported;
     public GameCommunityProfile? Community { get; init; }
     public GameGachaProfile? Gacha { get; init; }
+    public bool SupportsBeyond { get; init; }
     public GameNoticeProfile? Notice { get; init; }
     public string IconPath => $"/Images/{Id}_icon.png";
     public string CnExeName => China.Executable;
@@ -38,7 +39,6 @@ public sealed class GameProfile
         ? "MIHOYOSDK_ADL_PROD_CN_h3123967166" : "MIHOYOSDK_ADL_PROD_OVERSEA_h1158948810";
 
     public List<GameBiz> GetSupportedServers() => Channels.Select(channel => channel.Biz).ToList();
-    public bool SupportsCloud(GameBiz biz) => Channels.Any(channel => channel.Biz == biz && channel.CloudDownloadUrl != null);
 }
 
 public sealed record GameClientProfile(string Executable, string DataFolder, string RegistryKey,
@@ -46,13 +46,15 @@ public sealed record GameClientProfile(string Executable, string DataFolder, str
 
 /// <summary>具体区服的 HoYoPlay 标识。不同区服可以共用客户端配置，但使用独立的 GameBiz。</summary>
 public sealed record GameChannelProfile(GameBiz Biz, string HoYoPlayBiz, string GameId, string LauncherId,
-    int Channel = 1, int SubChannel = 1, string? RegistryKey = null, string? CloudDownloadUrl = null)
+    int Channel = 1, int SubChannel = 1, string? RegistryKey = null, GameCloudProfile? Cloud = null,
+    string NewsLanguage = "zh-cn")
 {
-    public static GameChannelProfile China(GameBiz biz, string serviceBiz, string gameId, string? cloudDownloadUrl = null)
-        => new(biz, serviceBiz, gameId, "jGHBHlcOq1", CloudDownloadUrl: cloudDownloadUrl);
+    public static GameChannelProfile China(GameBiz biz, string serviceBiz, string gameId, GameCloudProfile? cloud = null)
+        => new(biz, serviceBiz, gameId, "jGHBHlcOq1", Cloud: cloud);
 
-    public static GameChannelProfile Global(GameBiz biz, string serviceBiz, string gameId, string? registryKey = null, string? cloudDownloadUrl = null)
-        => new(biz, serviceBiz, gameId, "VYTpXlbWo8", RegistryKey: registryKey, CloudDownloadUrl: cloudDownloadUrl);
+    public static GameChannelProfile Global(GameBiz biz, string serviceBiz, string gameId, string? registryKey = null,
+        GameCloudProfile? cloud = null, string newsLanguage = "zh-cn")
+        => new(biz, serviceBiz, gameId, "VYTpXlbWo8", RegistryKey: registryKey, Cloud: cloud, NewsLanguage: newsLanguage);
 
     public static GameChannelProfile Bilibili(GameBiz biz, string serviceBiz, string gameId, string launcherId)
         => new(biz, serviceBiz, gameId, launcherId, 14, 0);

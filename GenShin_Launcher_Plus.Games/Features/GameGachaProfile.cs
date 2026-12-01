@@ -5,7 +5,8 @@ namespace GenShin_Launcher_Plus.Games.Features;
 /// <summary>抽卡同步、缓存识别和物品图标 API 共享同一份游戏配置。</summary>
 public sealed record GameGachaProfile(string ArchiveId, string EndpointPath, IReadOnlyList<int> PoolTypes,
     string ChinaCachePath, string GlobalCachePath, string ChinaMetadataUrl, string GlobalMetadataUrl,
-    IReadOnlyList<string> MetadataFields, IReadOnlyList<int>? SpecialPoolTypes = null, int? FixedTimezone = null)
+    IReadOnlyList<string> MetadataFields, IReadOnlyList<int>? SpecialPoolTypes = null, int? FixedTimezone = null,
+    string PoolQueryParameter = "gacha_type", bool HasEmbeddedCloudHistory = false)
 {
     public string GetEndpoint(GameBiz biz, int? pool = null)
     {

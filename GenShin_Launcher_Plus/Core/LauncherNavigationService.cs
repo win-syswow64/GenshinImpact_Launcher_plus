@@ -3,7 +3,6 @@ using GenShin_Launcher_Plus.Models;
 using GenShin_Launcher_Plus.Service.Library;
 using GenShin_Launcher_Plus.ViewModels;
 using GenShin_Launcher_Plus.Views;
-using System.Linq;
 
 namespace GenShin_Launcher_Plus.Core
 {
@@ -92,7 +91,7 @@ namespace GenShin_Launcher_Plus.Core
 
         private string _featureArea = "tools";
 
-        private static bool SupportsGacha(GameBiz biz) => LauncherFeatureCatalog.For(biz, "all").Any(x => x.Id == "gacha-plus");
+        private static bool SupportsGacha(GameBiz biz) => GameProfiles.FindById(biz.Game)?.Gacha != null;
 
         public void RefreshGameContext(GameBiz biz)
         {
@@ -128,7 +127,7 @@ namespace GenShin_Launcher_Plus.Core
                 case RuntimeToolsPage { DataContext: RuntimeToolsPageViewModel { Section: "cloud-gacha" } }:
                     OpenFeature(CloudGameLauncher.IsSupported(biz) ? "cloud-gacha" : "feature-hub");
                     break;
-                case BeyondPage when biz.Game != "genshin": NavigateLibrary(); break;
+                case BeyondPage when GameProfiles.FindById(biz.Game)?.SupportsBeyond != true: NavigateLibrary(); break;
                 case BeyondPage: OpenFeature("beyond"); break;
             }
         }

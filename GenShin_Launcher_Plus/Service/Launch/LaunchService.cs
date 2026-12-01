@@ -59,7 +59,7 @@ namespace GenShin_Launcher_Plus.Service
                 return ShowLaunchFailure(GameLaunchStatus.NotInstalled, _session.Language?.PathErrorMessageStr ?? "请先设置游戏目录。");
             }
 
-            if (biz.Game == "genshin")
+            if (profile.Settings.SupportsHdr)
             {
                 var settingsService = new GameSettingsService();
                 if (!settingsService.TryWriteGenshinHdrEnabled(
@@ -69,14 +69,8 @@ namespace GenShin_Launcher_Plus.Service
                     Logger.Warn(hdrError ?? "Unable to apply Genshin HDR switch.", "Launch");
             }
 
+            // 区服配置与渠道 SDK 由安装和修复流程写入。启动只使用已安装的客户端。
             var graphics = HoYoPlayApiService.GetDXConfigForLaunchAsync(biz.Value, ct);
-            // Apply server config before launching (Starward-style)
-            var configService = new GameConfigService(profile, biz, gamePath);
-            if (!await configService.ApplyServerConfigAsync(ct))
-            {
-                return ShowLaunchFailure(GameLaunchStatus.Failed, "Bilibili 登录 SDK 下载失败，请检查网络后重试。");
-            }
-
             var launcher = new GameLaunchService(_session, _runningGames);
             var ticket = GetLoginTicketAsync(biz, ct);
             var dxConfig = await graphics.ConfigureAwait(false);

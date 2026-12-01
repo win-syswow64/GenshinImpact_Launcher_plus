@@ -15,13 +15,9 @@ public static class GachaCacheReader
     public static async Task<string> FindAsync(GameBiz biz, string installPath, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        string folder = biz.Game switch
-        {
-            "genshin" => biz.IsGlobalServer() ? "GenshinImpact_Data" : "YuanShen_Data",
-            "starrail" => "StarRail_Data",
-            "zzz" => "ZenlessZoneZero_Data",
-            _ => throw new NotSupportedException("当前游戏不支持从缓存读取抽卡链接。")
-        };
+        var profile = GameProfiles.FindById(biz.Game);
+        if (profile?.Gacha == null) throw new NotSupportedException("当前游戏不支持从缓存读取抽卡链接。");
+        string folder = profile.GetDataFolder(biz);
         if (string.IsNullOrWhiteSpace(installPath) || !Path.IsPathFullyQualified(installPath))
             throw new InvalidDataException("请先设置当前区服的安装路径。");
         string root = Path.Combine(installPath, folder, "webCaches");
@@ -64,19 +60,13 @@ public static class GachaCacheReader
 
     private static bool IsRecordPage(Uri uri, GameBiz biz)
     {
-        var endpoint = new Uri(GachaSyncService.GetConfiguration(biz).Endpoint);
+        var profile = GachaSyncService.GetProfile(biz);
+        var endpoint = new Uri(profile.GetEndpoint(biz));
         if (uri.Host == endpoint.Host)
             return uri.AbsolutePath == endpoint.AbsolutePath ||
-                (biz.Game == "starrail" && uri.AbsolutePath == endpoint.AbsolutePath.Replace("getGachaLog", "getLdGachaLog"));
-        string prefix = biz.Game switch
-        {
-            "genshin" => biz.IsGlobalServer() ? "/genshin/event/e20190909gacha" : "/hk4e/event/e20190909gacha",
-            "starrail" => "/hkrpg/event/e20211215gacha",
-            "zzz" => "/nap/event/e20230424gacha",
-            _ => "",
-        };
-        // Normal wish history must not select surveys, other games or Beyond
-        // history merely because they share an official host and authkey.
+                (profile.SpecialPoolTypes is { Count: > 0 } special && uri.AbsolutePath == new Uri(profile.GetEndpoint(biz, special[0])).AbsolutePath);
+        string prefix = profile.GetCachePath(biz);
+        // 同域名和 authkey 的活动页也可能出现在缓存中，必须匹配真实抽卡记录路径。
         string path = uri.AbsolutePath;
         return prefix.Length > 0 && (path == prefix || path.StartsWith(prefix + "/", StringComparison.Ordinal) ||
             path == prefix + "-v2" || path.StartsWith(prefix + "-v2/", StringComparison.Ordinal));

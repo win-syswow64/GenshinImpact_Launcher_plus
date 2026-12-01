@@ -316,7 +316,7 @@ public static partial class HoYoPlayApiService
             if (string.IsNullOrWhiteSpace(launcherId) || string.IsNullOrWhiteSpace(gameId))
                 return new GameLauncherContent();
 
-            var language = HoYoPlayGameMap.ToAppBiz(contentGameBiz) == GameBiz.petitplanet_global ? "en-us" : "zh-cn";
+            var language = GameProfiles.FindChannel(contentGameBiz)?.NewsLanguage ?? "zh-cn";
             var url = $"{baseUrl}getGameContent?launcher_id={launcherId}&language={language}&game_id={gameId}";
             Logger.Debug($"Fetching official game content: {url}", "HoYoPlay");
             var json = await GetStringAsync(url, ContentRequestTimeout, CancellationToken.None).ConfigureAwait(false);

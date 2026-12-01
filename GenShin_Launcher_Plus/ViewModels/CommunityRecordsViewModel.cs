@@ -62,12 +62,12 @@ public sealed class CommunityRecordsViewModel : ObservableObject
         FetchSelfQueryCommand = new AsyncRelayCommand(FetchSelfQueryAsync, () => !IsBusy);
         Pages = BuildNavigation(launcherGame);
         _selectedPage = Pages.FirstOrDefault(item => item.Kind == previousPage);
-        if (_selectedPage == null && (route == "records-monthly" || previousPage is { } month && IsMonthlyPage(month)))
-            _selectedPage = Pages.FirstOrDefault(item => IsMonthlyPage(item.Kind));
+        if (_selectedPage == null && (route == "records-monthly" || previousPage is { } month && month.IsMonthly()))
+            _selectedPage = Pages.FirstOrDefault(item => item.Kind.IsMonthly());
         if (_selectedPage == null && route == "daily")
             _selectedPage = Pages.FirstOrDefault(item => item.Kind == CommunityPageKind.DailyNote);
         if (_selectedPage == null && (previousPage.HasValue || route == "records-" + launcherGame))
-            _selectedPage = Pages.FirstOrDefault(item => !IsMonthlyPage(item.Kind) && item.Kind != CommunityPageKind.DailyNote);
+            _selectedPage = Pages.FirstOrDefault(item => !item.Kind.IsMonthly() && item.Kind != CommunityPageKind.DailyNote);
         _selectedPage ??= Pages.FirstOrDefault();
         if (Pages.Count == 0) Status = "当前游戏暂无可用的战绩与便笺。";
     }
@@ -87,15 +87,11 @@ public sealed class CommunityRecordsViewModel : ObservableObject
     }
     private static IReadOnlyList<CommunityNavigationItem> BuildNavigation(string game)
     {
-        var kinds = PageKindsForRoute("records-" + game, game).ToList();
-        if (kinds.Count == 0) return Array.Empty<CommunityNavigationItem>();
-        foreach (var kind in PageKindsForRoute("records-monthly", game)) if (!kinds.Contains(kind)) kinds.Insert(0, kind);
-        kinds.Add(CommunityPageKind.DailyNote);
-        return kinds.Select(x => new CommunityNavigationItem(x, x.Title().Split(" · ").Last(), "\uE734")).ToList();
+        var pages = Models.GameProfiles.FindById(game)?.Community?.Pages ?? [];
+        // 页面顺序在同类内沿用游戏配置，月报入口排在挑战之前。
+        return pages.OrderByDescending(page => page.IsMonthly)
+            .Select(page => new CommunityNavigationItem(page.Kind, page.Title.Split(" · ").Last(), "\uE734")).ToList();
     }
-
-    private static bool IsMonthlyPage(CommunityPageKind kind) => kind is CommunityPageKind.GenshinTravelersDiary
-        or CommunityPageKind.StarRailTrailblazeCalendar or CommunityPageKind.ZzzInterKnotMonthlyReport;
 
     public string Route => _route;
     public string Game => _launcherGame;
@@ -140,13 +136,8 @@ public sealed class CommunityRecordsViewModel : ObservableObject
     public bool HasLoginSession => LoginSession != null;
     public string SelfQueryUrl { get => _selfQueryUrl; set => SetProperty(ref _selfQueryUrl, value); }
     public string SelfQueryStatus { get => _selfQueryStatus; private set => SetProperty(ref _selfQueryStatus, value); }
-    public IReadOnlyList<CommunityQueryType> QueryTypes => _launcherGame.ToLowerInvariant() switch
-    {
-        "genshin" => new[] { CommunityQueryType.GenshinPrimogem, CommunityQueryType.GenshinCrystal, CommunityQueryType.GenshinResin, CommunityQueryType.GenshinArtifact, CommunityQueryType.GenshinWeapon, CommunityQueryType.GenshinBeyondCrystal, CommunityQueryType.GenshinBeyondGachaCoin },
-        "starrail" => new[] { CommunityQueryType.StarRailStellar, CommunityQueryType.StarRailDreams, CommunityQueryType.StarRailRelic, CommunityQueryType.StarRailLightCone, CommunityQueryType.StarRailPower },
-        "zzz" => new[] { CommunityQueryType.ZzzMonochrome, CommunityQueryType.ZzzPolychrome, CommunityQueryType.ZzzPurchaseGift, CommunityQueryType.ZzzBattery, CommunityQueryType.ZzzEngine, CommunityQueryType.ZzzDisk, CommunityQueryType.ZzzBattlePass },
-        _ => Array.Empty<CommunityQueryType>(),
-    };
+    public IReadOnlyList<CommunityQueryType> QueryTypes => Models.GameProfiles.FindById(_launcherGame)?.Community?.SelfQuery.Routes
+        .Select(route => route.Type).ToArray() ?? [];
     public CommunityQueryType SelectedQueryType { get => _selectedQueryType; set => SetProperty(ref _selectedQueryType, value); }
     public IReadOnlyList<CommunityQueryItem> SelfQueryItems { get => _selfQueryItems; private set { if (SetProperty(ref _selfQueryItems, value)) OnPropertyChanged(nameof(HasSelfQueryItems)); } }
     public CommunityQueryUserInfo? SelfQueryUser { get => _selfQueryUser; private set => SetProperty(ref _selfQueryUser, value); }
@@ -353,19 +344,9 @@ public sealed class CommunityRecordsViewModel : ObservableObject
             return result;
         }
         foreach (var kind in SelectedPage is null ? Array.Empty<CommunityPageKind>() : new[] { SelectedPage.Kind })
-            result.Add(await _records.GetPageAsync(role, kind, IsMonthlyPage(kind)
+            result.Add(await _records.GetPageAsync(role, kind, kind.IsMonthly()
                 ? DateTimeOffset.Now.ToString("yyyyMM") : "1", true, ct).ConfigureAwait(true));
         return result;
     }
 
-    public static IReadOnlyList<CommunityPageKind> PageKindsForRoute(string route, string game) => route switch
-    {
-        "records-genshin" => new[] { CommunityPageKind.GenshinSpiralAbyss, CommunityPageKind.GenshinImaginariumTheater, CommunityPageKind.GenshinStygianOnslaught },
-        "records-starrail" => new[] { CommunityPageKind.StarRailForgottenHall, CommunityPageKind.StarRailPureFiction, CommunityPageKind.StarRailApocalypticShadow, CommunityPageKind.StarRailChallengePeak, CommunityPageKind.StarRailSimulatedUniverse, CommunityPageKind.StarRailTrailblazeCalendar },
-        "records-zzz" => new[] { CommunityPageKind.ZzzShiyuDefense, CommunityPageKind.ZzzDeadlyAssault },
-        "records-monthly" when game == "genshin" => new[] { CommunityPageKind.GenshinTravelersDiary },
-        "records-monthly" when game == "starrail" => new[] { CommunityPageKind.StarRailTrailblazeCalendar },
-        "records-monthly" when game == "zzz" => new[] { CommunityPageKind.ZzzInterKnotMonthlyReport },
-        _ => Array.Empty<CommunityPageKind>(),
-    };
 }

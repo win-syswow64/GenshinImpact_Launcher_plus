@@ -20,35 +20,24 @@ public static class WishItemMetadataClient
 
     public static async Task<IReadOnlyList<GachaItemMetadata>> FetchAsync(GameBiz biz, CancellationToken ct)
     {
-        string game = GachaGameIds.FromLauncherGame(biz.Game);
-        string url = biz.Game switch
-        {
-            "genshin" => "https://api-takumi.mihoyo.com/event/platsimulator/config?gids=2&game=hk4e",
-            "starrail" => "https://api-takumi.mihoyo.com/event/rpgsimulator/config?game=hkrpg",
-            "zzz" => $"https://starward-static.scighost.com/game-assets/zzz/gacha/ZZZGachaInfo.{(biz.IsGlobalServer() ? "nap_global" : "nap_cn")}.zh-cn.json",
-            _ => throw new NotSupportedException("当前游戏使用已有的本地图标缓存。")
-        };
+        var profile = GachaSyncService.GetProfile(biz);
+        string url = profile.GetMetadataUrl(biz);
         var response = JObject.Parse(await Client.GetStringAsync(url, ct).ConfigureAwait(false));
         if ((int?)response["retcode"] != 0 || response["data"] is not JObject data)
             throw new InvalidOperationException("暂时无法更新物品图标，可继续查看本地记录。");
-        return Parse(game, data);
+        return Parse(profile.ArchiveId, data);
     }
 
     public static IReadOnlyList<GachaItemMetadata> Parse(string game, JObject data)
     {
         var result = new List<GachaItemMetadata>();
-        string[] fields = game switch
-        {
-            "hk4e" => new[] { "all_avatar", "all_weapon" },
-            "nap" => new[] { "list" },
-            _ => new[] { "avatar", "equipment" },
-        };
+        var fields = GameProfiles.FindByServiceId(game)?.Gacha?.MetadataFields ?? new[] { "avatar", "equipment" };
         foreach (string field in fields)
         foreach (var item in (data[field] as JArray ?? new JArray()).OfType<JObject>())
         {
             string id = (item["id"] ?? item["item_id"])?.ToString() ?? "";
             string name = (item["name"] ?? item["item_name"])?.ToString() ?? "";
-            // Match Starward: prefer a character's head portrait, falling back to normal artwork.
+            // 优先展示角色头像，其次使用物品图或立绘。
             string icon = new[] { "head_icon", "icon", "icon_url", "item_url" }
                 .Select(field => (string?)item[field]).FirstOrDefault(value => !string.IsNullOrWhiteSpace(value)) ?? "";
             if (id.Length == 0 || name.Length == 0 || !Uri.TryCreate(icon, UriKind.Absolute, out var uri) || uri.Scheme != "https") continue;

@@ -6,58 +6,27 @@ using GenShin_Launcher_Plus.Views;
 
 namespace GenShin_Launcher_Plus.Service;
 
-/// <summary>Builds the official game notice URL and hosts it in a child window.</summary>
+/// <summary>根据游戏配置构建官方公告地址，并在独立窗口内显示。</summary>
 public static class GameNoticeService
 {
     public static GameNoticeLaunchInfo? CreateLaunchInfo(GameBiz biz, string? uid = null, string? language = null)
     {
-        if (!biz.IsKnown()) return null;
-        if (biz.Game == "petitplanet")
-        {
-            var news = biz.IsChinaServer() ? "https://www.miyoushe.com/planet/" : "https://planet.hoyoverse.com/en-us/news";
-            return new GameNoticeLaunchInfo(biz.Value, news, string.Empty);
-        }
-        var appBiz = biz.Game switch
-        {
-            "genshin" => "hk4e",
-            "starrail" => "hkrpg",
-            "zzz" => "nap",
-            "honkai3" => "bh3",
-            _ => "",
-        };
-        if (appBiz.Length == 0) return null;
-        var cn = biz.IsChinaServer() || biz.IsBilibili();
-        var officialBiz = cn
-            ? $"{appBiz}_cn"
-            : biz.Game == "honkai3" ? "bh3_os" : $"{appBiz}_global";
+        if (!biz.IsKnown() || GameProfiles.FindById(biz.Game)?.Notice is not { } profile) return null;
+        var cn = !biz.IsGlobalServer();
+        var news = cn ? profile.ChinaPage : profile.GlobalPage;
+        if (news != null) return new GameNoticeLaunchInfo(biz.Value, news, string.Empty);
+        var appBiz = profile.SdkGame;
+        if (appBiz == null) return null;
+        var officialBiz = cn ? $"{appBiz}_cn" : profile.GlobalBundle ?? $"{appBiz}_global";
         var host = cn ? "https://sdk.mihoyo.com" : "https://sdk.hoyoverse.com";
-        var region = biz.Game switch
-        {
-            "genshin" when cn => "cn_gf01",
-            "genshin" => "os_asia",
-            "starrail" when cn => "prod_gf_cn",
-            "starrail" => "prod_official_asia",
-            "zzz" when cn => "prod_gf_cn",
-            "zzz" => "prod_gf_jp",
-            "honkai3" when cn => "android01",
-            _ => "overseas01",
-        };
-        var level = biz.Game switch
-        {
-            "starrail" when cn => "70",
-            "starrail" => "1",
-            "honkai3" => "88",
-            _ => "60",
-        };
+        var region = cn ? profile.ChinaRegion : profile.GlobalRegion;
+        var level = cn ? profile.ChinaLevel : profile.GlobalLevel;
         var lang = string.IsNullOrWhiteSpace(language) ? CultureInfo.CurrentUICulture.Name : language;
         lang = NormalizeLanguage(lang);
-        if (biz.Game == "honkai3" && cn) lang = "zh-cn";
+        if (cn && profile.ChinaOnlyChinese) lang = "zh-cn";
         var safeUid = long.TryParse(uid, out var parsedUid) && parsedUid > 0 ? parsedUid : 100000000;
         var url = $"{host}/{appBiz}/announcement/index.html?auth_appid=announcement&authkey_ver=1&bundle_id={officialBiz}&channel_id=1&game={appBiz}&game_biz={officialBiz}&lang={Uri.EscapeDataString(lang)}&level={level}&platform=pc&region={region}&sdk_presentation_style=fullscreen&sdk_screen_transparent=true&uid={safeUid}";
-        if ((biz.Game is "starrail" or "zzz" or "honkai3") || (biz.Game == "genshin" && cn))
-            url += "&sign_type=2";
-        if (biz.Game == "genshin" && !cn) url += "&announcement_version=1.37";
-        if (biz.Game == "zzz") url += "&font_option=light&version=2.33";
+        url += cn ? profile.ChinaQuery : profile.GlobalQuery;
         return new GameNoticeLaunchInfo(biz.Value, url, safeUid.ToString(CultureInfo.InvariantCulture));
     }
 

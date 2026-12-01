@@ -22,9 +22,12 @@ public static class GameProfiles
         .ToDictionary(group => group.Key, group => group.FirstOrDefault(channel => channel.Biz.Server == "global") ?? group.First(),
             StringComparer.OrdinalIgnoreCase);
     private static readonly Dictionary<string, GameChannelProfile> CaseInsensitiveChannels = new(Channels, StringComparer.OrdinalIgnoreCase);
+    private static readonly Dictionary<string, GameProfile> ServiceProfiles = All.ToDictionary(
+        profile => new GameBiz(profile.Channels[0].HoYoPlayBiz).Game, StringComparer.OrdinalIgnoreCase);
     public static IReadOnlyCollection<string> AllGameBiz => Channels.Keys;
 
     public static GameProfile? FindById(string id) => Profiles.GetValueOrDefault(id);
+    public static GameProfile? FindByServiceId(string id) => ServiceProfiles.GetValueOrDefault(id);
     public static bool ContainsChannel(string biz) => Channels.ContainsKey(biz);
     public static GameChannelProfile? FindChannel(string biz) => CaseInsensitiveChannels.GetValueOrDefault(biz) ?? ChannelAliases.GetValueOrDefault(biz);
 

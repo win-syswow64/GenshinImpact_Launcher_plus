@@ -14,21 +14,11 @@ namespace GenShin_Launcher_Plus.Service.Runtime;
 /// <summary>Official cloud client pages that expose the gacha record entry.</summary>
 public static class CloudGachaPageCatalog
 {
-    public static string? GetPageUrl(GameBiz biz) => biz.Value switch
-    {
-        "genshin_cn" => "https://ys.mihoyo.com/cloud/",
-        "genshin_global" => "https://cloudgenshin.hoyoverse.com/",
-        "zzz_cn" => "https://zzz.mihoyo.com/cloud-feat/",
-        _ => null,
-    };
+    public static string? GetPageUrl(GameBiz biz) => GameProfiles.FindChannel(biz.Value)?.Cloud?.GachaPageUrl;
 
-    /// <summary>Webstatic record page prefix embedded in the cloud page markup.</summary>
-    public static string? GetGachaPrefix(string game) => game switch
-    {
-        "genshin" => "https://webstatic.mihoyo.com/hk4e/event/e20190909gacha",
-        "starrail" => "https://webstatic.mihoyo.com/hkrpg/event/e20211215gacha",
-        _ => null,
-    };
+    /// <summary>能从云端网页识别记录入口的游戏，沿用其官方缓存页面路径。</summary>
+    public static string? GetGachaPrefix(string game) => GameProfiles.FindById(game)?.Gacha is { HasEmbeddedCloudHistory: true } gacha
+        ? "https://webstatic.mihoyo.com" + gacha.ChinaCachePath : null;
 }
 
 public sealed record CloudGachaSession(GameBiz GameBiz, string PageUrl, DateTimeOffset StartedAt);

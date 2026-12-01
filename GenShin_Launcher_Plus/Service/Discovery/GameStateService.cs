@@ -87,9 +87,9 @@ public static class GameStateService
     {
         if (string.IsNullOrEmpty(installPath) || !Directory.Exists(installPath))
             return false;
-        var detectedServer = GameSearchService.DetectServerFromConfig(installPath);
-        if (!string.IsNullOrEmpty(detectedServer) &&
-            !string.Equals(detectedServer, biz.Server, StringComparison.OrdinalIgnoreCase))
+        var (installedGame, detectedServer) = GameSearchService.ReadInstalledIdentity(installPath);
+        if ((installedGame != null && !string.Equals(installedGame, biz.Game, StringComparison.OrdinalIgnoreCase))
+            || !biz.MatchesInstalledServer(detectedServer))
             return false;
         if (!trustExplicitPath && string.IsNullOrEmpty(detectedServer) &&
             (string.Equals(profile.CnExeName, profile.GlobalExeName, StringComparison.OrdinalIgnoreCase) || biz.IsBilibili()))

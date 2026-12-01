@@ -21,24 +21,24 @@ public static class LauncherFeatureCatalog
         new("accounts", "游戏管理", "游戏账号", "保存、切换当前区服的游戏账号。", "\uE77B", "accounts"),
         new("install", "游戏管理", "安装与资源", "安装、更新、预下载、校验与修复；更新时复用相同文件。", "\uE896", "home"),
         new("settings", "游戏管理", "游戏设置与语音包", "管理安装目录、窗口分辨率和游戏语音资源。", "\uE713", "game-settings"),
-        new("cloud", "游戏管理", "云游戏", "启动已安装的云游戏客户端，或前往官网下载。", "\uE753", "cloud", "genshin,zzz"),
-        new("cloud-gacha", "游戏管理", "云游戏抽卡记录", "在官方云游戏页面登录后导入当前区服的抽卡记录；授权信息仅保留在本次会话。", "\uE8D4", "cloud-gacha", "genshin,zzz"),
+        new("cloud", "游戏管理", "云游戏", "启动已安装的云游戏客户端，或前往官网下载。", "\uE753", "cloud"),
+        new("cloud-gacha", "游戏管理", "云游戏抽卡记录", "在官方云游戏页面登录后导入当前区服的抽卡记录；授权信息仅保留在本次会话。", "\uE8D4", "cloud-gacha"),
         new("reservation", "游戏管理", "游戏预约", "查看官方预约状态、打开预约入口并设置上线提醒。", "\uE787", "reservation"),
         new("auth", "游戏管理", "扫码授权登录", "从官方页面完成扫码授权，或手动输入 stoken 与 cookie。", "\uED14", "auth"),
         new("notices", "游戏管理", "游戏内公告", "集中查看官方公告、活动与资讯，管理已读与首页资讯显示。", "\uE8F2", "notices"),
-        new("gacha", "记录与收藏", "抽卡档案", "导入导出 UIGF v4、同步官方记录并查看基础统计。", "\uE8D4", "gacha", "genshin,starrail,zzz"),
+        new("gacha", "记录与收藏", "抽卡档案", "导入导出 UIGF v4、同步官方记录并查看基础统计。", "\uE8D4", "gacha"),
         new("time", "记录与收藏", "游戏时长", "查看总时长、今日及近七天统计，导出运行记录。", "\uE823", "time"),
         new("screenshots", "记录与收藏", "游戏截图", "浏览当前游戏截图，打开文件及截图目录。", "\uE8B9", "screenshots"),
-        new("gacha-plus", "记录与收藏", "抽卡分析与记录管理", "UP 分析、历史卡池、旧格式导入、Excel 与记录修订。", "\uE9D2", "gacha-plus", Games: "genshin,starrail,zzz"),
-        new("beyond", "记录与收藏", "千星奇域", "专用抽卡同步、服装详情与统计页面。", "\uE734", "beyond", Games: "genshin"),
+        new("gacha-plus", "记录与收藏", "抽卡分析与记录管理", "UP 分析、历史卡池、旧格式导入、Excel 与记录修订。", "\uE9D2", "gacha-plus"),
+        new("beyond", "记录与收藏", "千星奇域", "专用抽卡同步、服装详情与统计页面。", "\uE734", "beyond"),
         new("time-plus", "记录与收藏", "时长日历", "按周、月、年查看趋势与热力图，修正或导入历史时长。", "\uE787", "time-plus"),
         new("community", "战绩与便笺", "米游社 / HoYoLAB 账号", "社区登录、验证与游戏角色管理；凭据按区域隔离并使用系统保护。", "\uE77B", "community"),
-        new("daily", "战绩与便笺", "实时便笺", "查看体力、派遣及每日任务的恢复与完成情况。", "\uE823", "daily", "genshin,starrail,zzz"),
+        new("daily", "战绩与便笺", "实时便笺", "查看体力、派遣及每日任务的恢复与完成情况。", "\uE823", "daily"),
         new("genshin-battle", "战绩与便笺", "深境螺旋 · 剧诗 · 幽境", "原神三个独立挑战页面，支持期次、阵容与成绩缓存。", "\uE7C1", "records-genshin", "genshin"),
         new("rail-battle", "战绩与便笺", "忘却之庭 · 虚构 · 末日", "星铁挑战、异相仲裁与模拟宇宙数据。", "\uE7C1", "records-starrail", "starrail"),
         new("zzz-battle", "战绩与便笺", "式舆防卫战 · 危局强袭", "绝区零两个挑战页面及独立历史期次。", "\uE7C1", "records-zzz", "zzz"),
-        new("monthly", "战绩与便笺", "旅行札记与月度报告", "按游戏展示旅行札记、开拓月历或绳网月报。", "\uE9D2", "records-monthly", "genshin,starrail,zzz"),
-        new("self-query", "战绩与便笺", "资源自助查询", "使用官方授权链接分页查询资源获取、消耗和分类统计。", "\uE721", "self-query", "genshin,starrail,zzz"),
+        new("monthly", "战绩与便笺", "旅行札记与月度报告", "按游戏展示旅行札记、开拓月历或绳网月报。", "\uE9D2", "records-monthly"),
+        new("self-query", "战绩与便笺", "资源自助查询", "使用官方授权链接分页查询资源获取、消耗和分类统计。", "\uE721", "self-query"),
         new("capture", "截图与交互", "截图工具与 HDR", "主动截图、HDR 捕获、批量格式转换和多目录管理。", "\uE722", "capture"),
         new("overlay", "截图与交互", "游戏浮层", "不抢占游戏焦点的浮层，可立即截图或回到启动器。", "\uE8A7", "overlay"),
         new("controller", "截图与交互", "手柄导航", "用手柄操作启动器，并按需向运行中的游戏发送模拟输入。", "\uE7FC", "controller"),
@@ -56,9 +56,20 @@ public static class LauncherFeatureCatalog
         new("app-settings", "启动与系统", "启动器设置", "外观、背景、语言、导航显示及本程序更新。", "\uE713", "app-settings")
     };
 
-    public static IEnumerable<LauncherFeature> For(GameBiz biz, string area) => All
-        .Where(x => x.AppliesTo(biz))
-        .Where(x => x.Id != "cloud" || biz.Value is "genshin_cn" or "genshin_global" or "zzz_cn")
-        .Where(x => x.Id != "cloud-gacha" || biz.Value is "genshin_cn" or "genshin_global" or "zzz_cn")
-        .Where(x => area != "records" || x.Category == "战绩与便笺");
+    public static IEnumerable<LauncherFeature> For(GameBiz biz, string area)
+    {
+        var cloud = GameProfiles.FindChannel(biz.Value)?.Cloud;
+        var profile = GameProfiles.FindById(biz.Game);
+        return All.Where(x => x.AppliesTo(biz))
+            .Where(x => x.Id switch
+            {
+                "cloud" or "cloud-gacha" => cloud != null,
+                "gacha" or "gacha-plus" => profile?.Gacha != null,
+                "daily" or "self-query" => profile?.Community != null,
+                "monthly" => profile?.Community?.Pages.Any(page => page.IsMonthly) == true,
+                "beyond" => profile?.SupportsBeyond == true,
+                _ => true,
+            })
+            .Where(x => area != "records" || x.Category == "战绩与便笺");
+    }
 }

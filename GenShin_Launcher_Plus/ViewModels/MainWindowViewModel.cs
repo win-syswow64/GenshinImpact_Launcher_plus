@@ -1004,7 +1004,7 @@ namespace GenShin_Launcher_Plus.ViewModels
             ? "正在获取资讯…"
             : !string.IsNullOrWhiteSpace(NewsErrorText) ? NewsErrorText : "暂无资讯";
 
-        public List<GameProfile> GameList => GameProfiles.All;
+        public IReadOnlyList<GameProfile> GameList => GameProfiles.All;
 
         public int SelectedGameIndex
         {
@@ -1014,7 +1014,11 @@ namespace GenShin_Launcher_Plus.ViewModels
                 for (int i = 0; i < GameProfiles.All.Count; i++)
                     if (GameProfiles.All[i].Id == current) return i;
                 for (int i = 0; i < GameProfiles.All.Count; i++)
-                    if (GameProfiles.All[i].IsInstalled) return i;
+                {
+                    var profile = GameProfiles.All[i];
+                    if (profile.GetSupportedServers().Any(biz => GameStateService.IsGameInstalled(
+                        _session.Data.GetExactGamePath(biz.Value), profile, biz, trustExplicitPath: true))) return i;
+                }
                 return 0;
             }
             set
@@ -1050,9 +1054,9 @@ namespace GenShin_Launcher_Plus.ViewModels
             get
             {
                 var profile = _session.Data.ActiveGame;
-                var servers = new List<string> { "cn", "global" };
-                if (profile?.BilibiliSdkPath != null) servers.Add("bilibili");
-                return servers;
+                // 顶栏沿用国服、国际服和渠道服选项，细分地区仍可通过专项入口选择。
+                return profile.GetSupportedServers().Where(biz => biz.Server is "cn" or "global" or "bilibili")
+                    .Select(biz => biz.Server).ToList();
             }
         }
 
@@ -1170,12 +1174,12 @@ namespace GenShin_Launcher_Plus.ViewModels
         }
 
         public string GamePathDisplay => _session.Data.GetExactGamePath(_session.Data.ActiveGameBiz) ?? string.Empty;
-        public bool CanShowBeyond => _session.Data.ActiveBiz.Game == "genshin";
+        public bool CanShowBeyond => GameProfiles.FindById(_session.Data.ActiveBiz.Game)?.SupportsBeyond == true;
 
         private void SelectGame(string? gameId)
         {
             if (string.IsNullOrEmpty(gameId)) return;
-            var idx = GameProfiles.All.FindIndex(p => p.Id == gameId);
+            var idx = GameProfiles.IndexOf(gameId);
             if (idx >= 0) SelectedGameIndex = idx;
         }
 

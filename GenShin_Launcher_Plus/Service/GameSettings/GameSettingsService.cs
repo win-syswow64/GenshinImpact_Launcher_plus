@@ -3,24 +3,19 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using GenShin_Launcher_Plus.Models;
+using GenShin_Launcher_Plus.Games.Features;
 using Microsoft.Win32;
 
 namespace GenShin_Launcher_Plus.Service;
 
 /// <summary>
-/// Per-game registry settings adapter.  Each writer changes only the known
-/// value and keeps all unknown JSON fields intact, matching Starward's
-/// game-specific setting behavior without replacing a whole registry object.
+/// 按游戏配置读写 Windows 设置。更新 JSON 时只改已知字段，保留游戏新增的其他设置。
 /// </summary>
 public sealed class GameSettingsService
 {
     private const string GeneralData = "GENERAL_DATA_h2389025596";
-    private const string GeneralDataV2Screen = "GENERAL_DATA_V2_ScreenSettingData_h1916288658";
     private const string GraphicsModel = "GraphicsSettings_Model_h2986158309";
     private const string GraphicsQuality = "GraphicsSettings_GraphicsQuality_h523255858";
-    private const string PcResolution = "GraphicsSettings_PCResolution_h431323223";
-    private const string FullscreenGenshin = "Screenmanager Is Fullscreen mode_h3981298716";
-    private const string FullscreenZzz = "Screenmanager Fullscreen mode_h3630240806";
     private const string ResolutionWidth = "Screenmanager Resolution Width_h182942802";
     private const string ResolutionHeight = "Screenmanager Resolution Height_h2627697771";
     private const string LocalAudioLanguage = "LanguageSettings_LocalAudioLanguage_h882585060";
@@ -34,7 +29,7 @@ public sealed class GameSettingsService
             ReadResolution(biz),
             ReadFps(biz),
             ReadVoiceLanguage(biz),
-            biz.Game == "genshin" ? ReadGenshinHdr(biz) : null);
+            capabilities.HasFlag(GameSettingCapability.GenshinHdr) ? ReadGenshinHdr(biz) : null);
     }
 
     public string ReadGraphicsPreset(GameBiz biz)
@@ -84,60 +79,40 @@ public sealed class GameSettingsService
         }
     }
 
+    private static GameSettingsProfile GetSettings(GameBiz biz) => GameProfiles.FindById(biz.Game)?.Settings ?? GameSettingsProfile.Unsupported;
+
     public static GameSettingCapability GetCapabilities(GameBiz biz)
-        => biz.Game switch
-        {
-            "genshin" => GameSettingCapability.Resolution | GameSettingCapability.VoiceLanguage | GameSettingCapability.GenshinHdr,
-            "starrail" => GameSettingCapability.Resolution | GameSettingCapability.Fps | GameSettingCapability.VoiceLanguage,
-            "zzz" => GameSettingCapability.Resolution,
-            "honkai3" => GameSettingCapability.Resolution,
-            _ => GameSettingCapability.None,
-        };
+    {
+        var profile = GetSettings(biz);
+        var capabilities = GameSettingCapability.None;
+        if (profile.FullscreenValue != null) capabilities |= GameSettingCapability.Resolution;
+        if (profile.VoiceSetting != GameVoiceSetting.None) capabilities |= GameSettingCapability.VoiceLanguage;
+        if (profile.SupportsFps) capabilities |= GameSettingCapability.Fps;
+        if (profile.SupportsHdr) capabilities |= GameSettingCapability.GenshinHdr;
+        return capabilities;
+    }
 
     public bool TryWriteResolution(GameBiz biz, GameResolutionSetting setting, out string? error)
     {
         if (!ValidateResolution(setting, out error)) return false;
+        var profile = GetSettings(biz);
+        if (profile.FullscreenValue == null)
+        {
+            error = "当前游戏不支持图形设置。";
+            return false;
+        }
         try
         {
-            var key = GetKey(biz);
-            switch (biz.Game)
+            using var key = GetKey(biz);
+            if (profile.ResolutionJsonValue is { } value && !TryUpdateRegistryJson(key, value, node =>
             {
-                case "genshin":
-                    key.SetValue(FullscreenGenshin, setting.IsFullScreen ? 1 : 0, RegistryValueKind.DWord);
-                    SetDword(key, ResolutionWidth, setting.Width);
-                    SetDword(key, ResolutionHeight, setting.Height);
-                    break;
-                case "zzz":
-                    key.SetValue(FullscreenZzz, setting.IsFullScreen ? 1 : 3, RegistryValueKind.DWord);
-                    SetDword(key, ResolutionWidth, setting.Width);
-                    SetDword(key, ResolutionHeight, setting.Height);
-                    break;
-                case "starrail":
-                    if (!TryUpdateRegistryJson(key, PcResolution, node =>
-                    {
-                        node["width"] = setting.Width;
-                        node["height"] = setting.Height;
-                        node["isFullScreen"] = setting.IsFullScreen;
-                    }, createWhenMissing: true, out error)) return false;
-                    key.SetValue(FullscreenZzz, setting.IsFullScreen ? 1 : 3, RegistryValueKind.DWord);
-                    SetDword(key, ResolutionWidth, setting.Width);
-                    SetDword(key, ResolutionHeight, setting.Height);
-                    break;
-                case "honkai3":
-                    if (!TryUpdateRegistryJson(key, GeneralDataV2Screen, node =>
-                    {
-                        node["width"] = setting.Width;
-                        node["height"] = setting.Height;
-                        node["isFullScreen"] = setting.IsFullScreen;
-                    }, createWhenMissing: true, out error)) return false;
-                    key.SetValue(FullscreenGenshin, setting.IsFullScreen ? 1 : 0, RegistryValueKind.DWord);
-                    SetDword(key, ResolutionWidth, setting.Width);
-                    SetDword(key, ResolutionHeight, setting.Height);
-                    break;
-                default:
-                    error = "当前游戏不支持图形设置。";
-                    return false;
-            }
+                node["width"] = setting.Width;
+                node["height"] = setting.Height;
+                node["isFullScreen"] = setting.IsFullScreen;
+            }, createWhenMissing: true, out error)) return false;
+            SetDword(key, profile.FullscreenValue, setting.IsFullScreen ? 1 : profile.WindowedValue);
+            SetDword(key, ResolutionWidth, setting.Width);
+            SetDword(key, ResolutionHeight, setting.Height);
             error = null;
             return true;
         }
@@ -157,16 +132,17 @@ public sealed class GameSettingsService
         }
         try
         {
-            var key = GetKey(biz);
-            if (biz.Game == "genshin")
+            using var key = GetKey(biz);
+            var voiceSetting = GetSettings(biz).VoiceSetting;
+            if (voiceSetting == GameVoiceSetting.GeneralData)
             {
                 if (!TryUpdateRegistryJson(key, GeneralData, node => node["deviceVoiceLanguageType"] = language,
                         createWhenMissing: true, out error)) return false;
             }
-            else if (biz.Game == "starrail")
+            else if (voiceSetting == GameVoiceSetting.UnityLanguageCode)
             {
                 var value = language switch { 0 => "cn\0", 1 => "en\0", 2 => "jp\0", 3 => "kr\0", _ => "" };
-            key.SetValue(LocalAudioLanguage, Encoding.UTF8.GetBytes(value), RegistryValueKind.Binary);
+                key.SetValue(LocalAudioLanguage, Encoding.UTF8.GetBytes(value), RegistryValueKind.Binary);
             }
             else
             {
@@ -185,7 +161,7 @@ public sealed class GameSettingsService
 
     public bool TryWriteFps(GameBiz biz, int fps, out string? error)
     {
-        if (biz.Game != "starrail" || fps is not (30 or 60 or 120))
+        if (!GetSettings(biz).SupportsFps || fps is not (30 or 60 or 120))
         {
             error = "当前游戏不支持该帧率设置。";
             return false;
@@ -231,7 +207,7 @@ public sealed class GameSettingsService
 
     public bool TryWriteGenshinHdr(GameBiz biz, GenshinHdrSettings settings, out string? error)
     {
-        if (biz.Game != "genshin")
+        if (!GetSettings(biz).SupportsHdr)
         {
             error = "只有原神支持该 HDR 设置。";
             return false;
@@ -264,7 +240,7 @@ public sealed class GameSettingsService
 
     public bool TryWriteGenshinHdrEnabled(GameBiz biz, bool enabled, out string? error)
     {
-        if (biz.Game != "genshin")
+        if (!GetSettings(biz).SupportsHdr)
         {
             error = "只有原神支持该 HDR 设置。";
             return false;
@@ -319,10 +295,12 @@ public sealed class GameSettingsService
     {
         try
         {
-            var key = GetKey(biz);
-            if (biz.Game is "starrail" or "honkai3")
+            var profile = GetSettings(biz);
+            if (profile.FullscreenValue == null) return null;
+            using var key = GetKey(biz);
+            if (profile.ResolutionJsonValue is { } jsonValue)
             {
-                var value = ReadJson(key, biz.Game == "starrail" ? PcResolution : GeneralDataV2Screen);
+                var value = ReadJson(key, jsonValue);
                 if (value is not null)
                     return new GameResolutionSetting(ReadInt(value, "width", 0), ReadInt(value, "height", 0),
                         value["isFullScreen"]?.GetValue<bool>() ?? false);
@@ -331,8 +309,7 @@ public sealed class GameSettingsService
             var height = ReadDword(key, ResolutionHeight);
             if (width > 0 && height > 0)
             {
-                var fullscreenValue = biz.Game == "zzz" ? FullscreenZzz : FullscreenGenshin;
-                var fullscreen = ReadDword(key, fullscreenValue) == (biz.Game == "zzz" ? 1 : 1);
+                var fullscreen = ReadDword(key, profile.FullscreenValue) == 1;
                 return new GameResolutionSetting(width, height, fullscreen);
             }
         }
@@ -342,7 +319,7 @@ public sealed class GameSettingsService
 
     private int? ReadFps(GameBiz biz)
     {
-        if (biz.Game != "starrail") return null;
+        if (!GetSettings(biz).SupportsFps) return null;
         try
         {
             var value = ReadJson(GetKey(biz), GraphicsModel)?["FPS"]?.GetValue<int>();
@@ -355,10 +332,11 @@ public sealed class GameSettingsService
     {
         try
         {
-            var key = GetKey(biz);
-            if (biz.Game == "genshin")
+            using var key = GetKey(biz);
+            var voiceSetting = GetSettings(biz).VoiceSetting;
+            if (voiceSetting == GameVoiceSetting.GeneralData)
                 return ReadJson(key, GeneralData)?["deviceVoiceLanguageType"]?.GetValue<int>();
-            if (biz.Game == "starrail")
+            if (voiceSetting == GameVoiceSetting.UnityLanguageCode)
             {
                 var bytes = key.GetValue(LocalAudioLanguage, null) as byte[];
                 var value = bytes == null ? "" : Encoding.UTF8.GetString(bytes).TrimEnd('\0');

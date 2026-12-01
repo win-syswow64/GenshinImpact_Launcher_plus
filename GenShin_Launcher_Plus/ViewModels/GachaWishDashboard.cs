@@ -110,7 +110,7 @@ public sealed partial class GachaPlusViewModel
     public async Task RefreshIconsAsync(bool force = false)
     {
         var biz = _activeBiz();
-        if (!HasCards || IsBusy || biz.Game is not ("genshin" or "starrail" or "zzz")) return;
+        if (!HasCards || IsBusy || Models.GameProfiles.FindById(biz.Game)?.Gacha == null) return;
         string game = GachaGameIds.FromLauncherGame(biz.Game);
         try { if (!force && _metadata.HasPortraitMetadata && _metadata.Read().Any(x => x.Game == game && !string.IsNullOrEmpty(x.Icon))) return; }
         catch { }

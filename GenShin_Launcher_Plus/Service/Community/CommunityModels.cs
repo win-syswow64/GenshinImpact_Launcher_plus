@@ -20,47 +20,6 @@ public enum CommunityAuthState
     Expired,
 }
 
-public enum CommunityPageKind
-{
-    GenshinSpiralAbyss,
-    GenshinImaginariumTheater,
-    GenshinStygianOnslaught,
-    GenshinTravelersDiary,
-    StarRailForgottenHall,
-    StarRailPureFiction,
-    StarRailApocalypticShadow,
-    StarRailChallengePeak,
-    StarRailSimulatedUniverse,
-    StarRailTrailblazeCalendar,
-    ZzzShiyuDefense,
-    ZzzDeadlyAssault,
-    ZzzInterKnotMonthlyReport,
-    DailyNote,
-}
-
-public enum CommunityQueryType
-{
-    GenshinPrimogem,
-    GenshinCrystal,
-    GenshinResin,
-    GenshinArtifact,
-    GenshinWeapon,
-    GenshinBeyondCrystal,
-    GenshinBeyondGachaCoin,
-    StarRailStellar,
-    StarRailDreams,
-    StarRailRelic,
-    StarRailLightCone,
-    StarRailPower,
-    ZzzMonochrome,
-    ZzzPolychrome,
-    ZzzPurchaseGift,
-    ZzzBattery,
-    ZzzEngine,
-    ZzzDisk,
-    ZzzBattlePass,
-}
-
 public sealed record CommunityLoginSession(
     string Id,
     CommunityRegion Region,
@@ -106,13 +65,7 @@ public readonly record struct GameBizParts(string Value)
         get
         {
             string raw = Value.Contains('_', StringComparison.Ordinal) ? Value[..Value.IndexOf('_')] : Value;
-            return raw.ToLowerInvariant() switch
-            {
-                "hk4e" => "genshin",
-                "hkrpg" => "starrail",
-                "nap" => "zzz",
-                _ => raw,
-            };
+            return Models.GameProfiles.FindChannel(Value)?.Biz.Game ?? Models.GameProfiles.FindByServiceId(raw)?.Id ?? raw;
         }
     }
     public string Server => Value.Contains('_', StringComparison.Ordinal) ? Value[(Value.IndexOf('_') + 1)..] : string.Empty;
@@ -242,35 +195,9 @@ public sealed class CommunityRateLimitException : CommunityApiException
 
 internal static class CommunityPageKindExtensions
 {
-    public static string Title(this CommunityPageKind kind) => kind switch
-    {
-        CommunityPageKind.GenshinSpiralAbyss => "原神 · 深境螺旋",
-        CommunityPageKind.GenshinImaginariumTheater => "原神 · 幻想真境剧诗",
-        CommunityPageKind.GenshinStygianOnslaught => "原神 · 幽境危战",
-        CommunityPageKind.GenshinTravelersDiary => "原神 · 旅行札记",
-        CommunityPageKind.StarRailForgottenHall => "星铁 · 忘却之庭",
-        CommunityPageKind.StarRailPureFiction => "星铁 · 虚构叙事",
-        CommunityPageKind.StarRailApocalypticShadow => "星铁 · 末日幻影",
-        CommunityPageKind.StarRailChallengePeak => "星铁 · 异相仲裁",
-        CommunityPageKind.StarRailSimulatedUniverse => "星铁 · 模拟宇宙",
-        CommunityPageKind.StarRailTrailblazeCalendar => "星铁 · 开拓月历",
-        CommunityPageKind.ZzzShiyuDefense => "绝区零 · 式舆防卫战",
-        CommunityPageKind.ZzzDeadlyAssault => "绝区零 · 危局强袭",
-        CommunityPageKind.ZzzInterKnotMonthlyReport => "绝区零 · 绳网月报",
-        CommunityPageKind.DailyNote => "实时便笺",
-        _ => kind.ToString(),
-    };
+    private static readonly Dictionary<CommunityPageKind, Games.Features.CommunityPageProfile> Pages = Models.GameProfiles.All
+        .SelectMany(profile => profile.Community?.Pages ?? []).DistinctBy(page => page.Kind).ToDictionary(page => page.Kind);
 
-    public static string RequiredGame(this CommunityPageKind kind) => kind switch
-    {
-        CommunityPageKind.GenshinSpiralAbyss or CommunityPageKind.GenshinImaginariumTheater or
-        CommunityPageKind.GenshinStygianOnslaught or CommunityPageKind.GenshinTravelersDiary => "genshin",
-        CommunityPageKind.StarRailForgottenHall or CommunityPageKind.StarRailPureFiction or
-        CommunityPageKind.StarRailApocalypticShadow or CommunityPageKind.StarRailChallengePeak or
-        CommunityPageKind.StarRailSimulatedUniverse or CommunityPageKind.StarRailTrailblazeCalendar => "starrail",
-        CommunityPageKind.ZzzShiyuDefense or CommunityPageKind.ZzzDeadlyAssault or
-        CommunityPageKind.ZzzInterKnotMonthlyReport => "zzz",
-        CommunityPageKind.DailyNote => string.Empty,
-        _ => string.Empty,
-    };
+    public static string Title(this CommunityPageKind kind) => Pages.GetValueOrDefault(kind)?.Title ?? kind.ToString();
+    public static bool IsMonthly(this CommunityPageKind kind) => Pages.GetValueOrDefault(kind)?.IsMonthly == true;
 }

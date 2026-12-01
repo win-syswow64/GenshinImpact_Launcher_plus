@@ -106,32 +106,7 @@ namespace GenShin_Launcher_Plus.Core
 
         public GameBiz ActiveBiz => new(ActiveGameBiz);
 
-        public GameProfile ActiveGame
-        {
-            get
-            {
-                try
-                {
-                    string game = ActiveBiz.Game;
-                    var profile = GameProfiles.FindById(game);
-                    if (profile != null) return profile;
-                }
-                catch { }
-                // Hardcoded fallback if static init fails
-                try
-                {
-                    var list = GameProfiles.All;
-                    if (list != null && list.Count > 0) return list[0];
-                }
-                catch { }
-                return new GameProfile
-                {
-                    Id = "genshin", DisplayName = "Genshin",
-                    CnExeName = "YuanShen.exe", GlobalExeName = "GenshinImpact.exe",
-                    CnDataFolder = "YuanShen_Data", GlobalDataFolder = "GenshinImpact_Data",
-                };
-            }
-        }
+        public GameProfile ActiveGame => GameProfiles.FindById(ActiveBiz.Game) ?? GameProfiles.Genshin;
 
         // === Per-GameBiz path management ===
         public string GamePath

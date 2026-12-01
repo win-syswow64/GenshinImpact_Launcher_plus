@@ -8,29 +8,24 @@ namespace GenShin_Launcher_Plus.Service.Library;
 
 public static class CloudGameLauncher
 {
-    public static bool IsSupported(GameBiz biz) => biz.Value is "genshin_cn" or "genshin_global" or "zzz_cn";
+    public static bool IsSupported(GameBiz biz) => biz.IsKnown() && GameProfiles.FindChannel(biz.Value)?.Cloud != null;
 
-    public static string GetDownloadUrl(GameBiz biz) => biz.Value switch
-    {
-        "genshin_cn" => "https://ys.mihoyo.com/cloud/#/download",
-        "genshin_global" => "https://cloudgenshin.hoyoverse.com/",
-        "zzz_cn" => "https://zzz.mihoyo.com/cloud-feat/",
-        _ => throw new NotSupportedException("当前区服没有可用的云游戏入口。")
-    };
+    public static string GetDownloadUrl(GameBiz biz) => GameProfiles.FindChannel(biz.Value)?.Cloud?.DownloadUrl
+        ?? throw new NotSupportedException("当前区服没有可用的云游戏入口。");
 
     public static string? FindExecutable(GameBiz biz)
     {
-        if (!IsSupported(biz)) return null;
-        if (biz.Value == "genshin_global")
+        if (GameProfiles.FindChannel(biz.Value)?.Cloud is not { } profile) return null;
+        const string uninstallRoot = @"\Software\Microsoft\Windows\CurrentVersion\Uninstall\";
+        if (profile.UsesMachineInstallPath)
         {
-            const string key = @"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Genshin Impact Cloud";
+            var key = "HKEY_LOCAL_MACHINE" + uninstallRoot + profile.UninstallKey;
             var folder = (Registry.GetValue(key, "InstallPath", null) as string)?.Trim('"');
             var exe = (Registry.GetValue(key, "ExeName", null) as string)?.Trim('"');
             if (string.IsNullOrWhiteSpace(folder) || string.IsNullOrWhiteSpace(exe)) return null;
             return ExistingExecutable(Path.Combine(folder, exe));
         }
-        string subkey = biz.Value == "genshin_cn" ? "GenshinImpactCloudGame" : "ZenlessZoneZeroCloud";
-        var icon = Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Uninstall\" + subkey, "DisplayIcon", null) as string;
+        var icon = Registry.GetValue("HKEY_CURRENT_USER" + uninstallRoot + profile.UninstallKey, "DisplayIcon", null) as string;
         return ParseDisplayIcon(icon);
     }
 

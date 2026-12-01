@@ -67,8 +67,8 @@ namespace GenShin_Launcher_Plus.Service
                         item.Port = registry.Port;
                         item.Uid = registry.Uid;
                         item.SavedAt = registry.SavedAt;
-                        if (new GameBiz(registry.GameBiz).Game == "zzz")
-                            item.LoginFingerprint = RegistryService.GetZenlessLoginFingerprint(registry.MIHOYOSDK_ADL_PROD);
+                        if (GameProfiles.FindById(new GameBiz(registry.GameBiz).Game)?.Account.UidSource == Games.Features.GameUidSource.LocalGameLog)
+                            item.LoginFingerprint = ZenlessLocalAccount.GetLoginFingerprint(registry.MIHOYOSDK_ADL_PROD);
                     }
                 }
                 catch { }

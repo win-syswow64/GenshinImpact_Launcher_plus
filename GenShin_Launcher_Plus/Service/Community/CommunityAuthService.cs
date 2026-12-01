@@ -289,11 +289,11 @@ public sealed class CommunityAuthService
         var game = new GameBizParts(launcherGame).Game.ToLowerInvariant();
         string gameBiz = BuildGameBiz(game, account.Region);
         string cookie = GetCookie(account.Id);
-        bool zenlessPassport = game == "zzz" && account.Region == CommunityRegion.China &&
+        bool useChinaPassport = Models.GameProfiles.FindById(game)?.Community?.UsesChinaPassportRoleLookup == true && account.Region == CommunityRegion.China &&
             (ReadCookie(cookie, "cookie_token_v2") != null || ReadCookie(cookie, "cookie_token") != null);
-        string host = zenlessPassport ? "passport-api.mihoyo.com" : GetGameRoleHost(account.Region);
+        string host = useChinaPassport ? "passport-api.mihoyo.com" : GetGameRoleHost(account.Region);
         string endpoint = $"https://{host}/binding/api/" +
-            (account.Region == CommunityRegion.Global || zenlessPassport ? "getUserGameRolesByCookieToken" : "getUserGameRolesByCookie") +
+            (account.Region == CommunityRegion.Global || useChinaPassport ? "getUserGameRolesByCookieToken" : "getUserGameRolesByCookie") +
             $"?game_biz={Uri.EscapeDataString(gameBiz)}";
         JObject response = await SendJsonAsync(new Uri(endpoint), cookie, account.Region, cancellationToken).ConfigureAwait(false);
         var roles = response["list"] as JArray ?? response["roles"] as JArray ?? (response["data"] as JObject)?["list"] as JArray;
@@ -450,13 +450,13 @@ public sealed class CommunityAuthService
     }
 
     private static string BuildGameBiz(string game, CommunityRegion region)
-        => game.ToLowerInvariant() switch
-        {
-            "genshin" => region == CommunityRegion.China ? "hk4e_cn" : "hk4e_global",
-            "starrail" => region == CommunityRegion.China ? "hkrpg_cn" : "hkrpg_global",
-            "zzz" => region == CommunityRegion.China ? "nap_cn" : "nap_global",
-            _ => throw new NotSupportedException($"Community roles are not supported for {game}.")
-        };
+    {
+        var profile = Models.GameProfiles.FindById(game);
+        var server = region == CommunityRegion.China ? "cn" : "global";
+        var channel = profile?.Channels.FirstOrDefault(item => item.Biz.Server == server);
+        return profile?.Community != null && channel != null
+            ? channel.HoYoPlayBiz : throw new NotSupportedException($"{game} 尚未接入社区角色 API。");
+    }
 
     public static string AccountKey(CommunityRegion region, string id)
     {

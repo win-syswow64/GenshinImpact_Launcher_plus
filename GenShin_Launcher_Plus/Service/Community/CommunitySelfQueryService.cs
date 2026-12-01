@@ -11,7 +11,7 @@ using Newtonsoft.Json.Linq;
 
 namespace GenShin_Launcher_Plus.Service.Community;
 
-/// <summary>Implements the official self-query links without persisting their auth query.</summary>
+/// <summary>统一处理官方资源自助查询的授权、分页和错误，不将授权参数写入磁盘。</summary>
 public sealed class CommunitySelfQueryService
 {
     private static readonly HttpClient SharedClient = new(new HttpClientHandler { AllowAutoRedirect = false })
@@ -176,27 +176,19 @@ public sealed class CommunitySelfQueryService
             time, Text(item["name"] ?? item["item_name"] ?? item["resource_name"]), (JObject)item.DeepClone());
     }
 
-    private static string GetUserInfoPath(string gameBiz) => new GameBizParts(gameBiz).Game switch
+    private static string GetUserInfoPath(string gameBiz)
     {
-        "genshin" => "/common/hk4e_self_help_query/User/GetUserInfo",
-        "starrail" => "/common/hkrpg_self_help_inquiry/UserInfo/GetUserInfo",
-        "zzz" => "/common/nap_self_help_query/UserInfo/GetUserInfo",
-        _ => throw new NotSupportedException($"Self query is not supported for {gameBiz}."),
-    };
+        var profile = CommunityQueryCatalog.GetProfile(gameBiz);
+        return profile.ApiPrefix + profile.UserInfoPath;
+    }
 
     private static bool IsOfficialSelfQueryUri(Uri uri, string game, CommunityRegion region)
     {
         string host = uri.Host.TrimEnd('.').ToLowerInvariant();
         bool hostAllowed = region == CommunityRegion.China ? host == "webstatic.mihoyo.com" : host == "cs.hoyoverse.com";
         if (!hostAllowed) return false;
-        string path = uri.AbsolutePath.TrimEnd('/').ToLowerInvariant();
-        return game.ToLowerInvariant() switch
-        {
-            "genshin" => path.EndsWith("/event/user-game-search/hk4e/index.html", StringComparison.Ordinal),
-            "starrail" => path.EndsWith("/hkrpg/event/self-help-query/index.html", StringComparison.Ordinal),
-            "zzz" => path.EndsWith("/static/nap-self-help-query-fe/index.html", StringComparison.Ordinal),
-            _ => false,
-        };
+        var profile = Models.GameProfiles.FindById(game)?.Community?.SelfQuery;
+        return profile != null && uri.AbsolutePath.TrimEnd('/').EndsWith(profile.OfficialPagePath, StringComparison.OrdinalIgnoreCase);
     }
 
     private static int Int(JToken? token) => token != null && int.TryParse(token.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var value) ? value : 0;
@@ -219,46 +211,21 @@ public sealed class CommunitySelfQueryService
 
 public static class CommunityQueryCatalog
 {
+    internal static Games.Features.GameSelfQueryProfile GetProfile(string gameBiz)
+        => Models.GameProfiles.FindById(new GameBizParts(gameBiz).Game)?.Community?.SelfQuery
+            ?? throw new NotSupportedException($"{gameBiz} 尚未接入资源自助查询。");
+
     public static string GetBaseUrl(string gameBiz, CommunityRegion region)
     {
-        string game = new GameBizParts(gameBiz).Game;
-        return (game, region) switch
-        {
-            ("genshin", CommunityRegion.China) => "https://public-operation-hk4e.mihoyo.com",
-            ("genshin", CommunityRegion.Global) => "https://public-operation-hk4e-sg.hoyoverse.com",
-            ("starrail", CommunityRegion.China) => "https://api-takumi.mihoyo.com",
-            ("starrail", CommunityRegion.Global) => "https://public-operation-hkrpg-sg.hoyoverse.com",
-            ("zzz", CommunityRegion.China) => "https://public-operation-nap.mihoyo.com",
-            ("zzz", CommunityRegion.Global) => "https://public-operation-nap-sg.hoyoverse.com",
-            _ => throw new NotSupportedException($"Self query is not supported for {gameBiz}.")
-        };
+        var profile = GetProfile(gameBiz);
+        return region == CommunityRegion.Global ? profile.GlobalBaseUrl : profile.ChinaBaseUrl;
     }
 
     public static (string Path, string ExtraQuery) Resolve(CommunityQueryType type, string gameBiz)
     {
-        string game = new GameBizParts(gameBiz).Game;
-        return type switch
-        {
-            CommunityQueryType.GenshinPrimogem when game == "genshin" => ("/common/hk4e_self_help_query/User/GetPrimogemLog", "&selfquery_type=1"),
-            CommunityQueryType.GenshinCrystal when game == "genshin" => ("/common/hk4e_self_help_query/User/GetCrystalLog", "&selfquery_type=1"),
-            CommunityQueryType.GenshinResin when game == "genshin" => ("/common/hk4e_self_help_query/User/GetResinLog", "&selfquery_type=4"),
-            CommunityQueryType.GenshinArtifact when game == "genshin" => ("/common/hk4e_self_help_query/User/GetArtifactLog", "&selfquery_type=2"),
-            CommunityQueryType.GenshinWeapon when game == "genshin" => ("/common/hk4e_self_help_query/User/GetWeaponLog", "&selfquery_type=4"),
-            CommunityQueryType.GenshinBeyondCrystal when game == "genshin" => ("/common/hk4e_self_help_query/User/GetBeyondCrystalLog", "&selfquery_type=4"),
-            CommunityQueryType.GenshinBeyondGachaCoin when game == "genshin" => ("/common/hk4e_self_help_query/User/GetBeyondGachaCoin", "&selfquery_type=4"),
-            CommunityQueryType.StarRailStellar when game == "starrail" => ("/common/hkrpg_self_help_inquiry/Stellar/GetList", string.Empty),
-            CommunityQueryType.StarRailDreams when game == "starrail" => ("/common/hkrpg_self_help_inquiry/Dreams/GetList", string.Empty),
-            CommunityQueryType.StarRailRelic when game == "starrail" => ("/common/hkrpg_self_help_inquiry/Relic/GetList", string.Empty),
-            CommunityQueryType.StarRailLightCone when game == "starrail" => ("/common/hkrpg_self_help_inquiry/Cone/GetList", string.Empty),
-            CommunityQueryType.StarRailPower when game == "starrail" => ("/common/hkrpg_self_help_inquiry/Power/GetList", string.Empty),
-            CommunityQueryType.ZzzMonochrome when game == "zzz" => ("/common/nap_self_help_query/Coin/GetList", "&coin_type=monochrome_film"),
-            CommunityQueryType.ZzzPolychrome when game == "zzz" => ("/common/nap_self_help_query/Coin/GetList", "&coin_type=film"),
-            CommunityQueryType.ZzzPurchaseGift when game == "zzz" => ("/common/nap_self_help_query/Coin/GetList", "&coin_type=purchase_gift"),
-            CommunityQueryType.ZzzBattery when game == "zzz" => ("/common/nap_self_help_query/Battery/GetList", string.Empty),
-            CommunityQueryType.ZzzEngine when game == "zzz" => ("/common/nap_self_help_query/Engine/GetList", string.Empty),
-            CommunityQueryType.ZzzDisk when game == "zzz" => ("/common/nap_self_help_query/Disk/GetList", string.Empty),
-            CommunityQueryType.ZzzBattlePass when game == "zzz" => ("/common/nap_self_help_query/Coin/GetList", "&coin_type=battle_pass"),
-            _ => throw new ArgumentException($"{type} does not belong to {gameBiz}.", nameof(type)),
-        };
+        var profile = GetProfile(gameBiz);
+        var route = profile.Routes.FirstOrDefault(item => item.Type == type)
+            ?? throw new ArgumentException($"{type} 不属于 {gameBiz}。", nameof(type));
+        return (profile.ApiPrefix + route.Path, route.ExtraQuery);
     }
 }

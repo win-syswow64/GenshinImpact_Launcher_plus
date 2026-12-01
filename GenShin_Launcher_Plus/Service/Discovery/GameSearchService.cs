@@ -4,7 +4,6 @@ using System.IO;
 using System.Linq;
 using Microsoft.Win32;
 using GenShin_Launcher_Plus.Models;
-using GenShin_Launcher_Plus.Models.HoYoPlay;
 
 namespace GenShin_Launcher_Plus.Service
 {
@@ -15,16 +14,6 @@ namespace GenShin_Launcher_Plus.Service
     public static class GameSearchService
     {
         public sealed record GameSearchResult(string Path, string Server);
-
-        // English folder names used by the launcher under games/
-        private static string? ToFolderHint(string gameId) => gameId switch
-        {
-            "genshin" => "Genshin Impact",
-            "starrail" => "Star Rail",
-            "zzz" => "ZenlessZoneZero",
-            "honkai3" => "Honkai Impact",
-            _ => null,
-        };
 
         public static string? FindGamePath(GameProfile profile, string server)
             => FindGame(profile, server)?.Path;
@@ -79,15 +68,10 @@ namespace GenShin_Launcher_Plus.Service
         {
             try
             {
-                // Honkai 3 uses one global HYP client with four regional
-                // launcher IDs; do not invent bh3_jp/bh3_kr registry keys.
-                var hypServer = gameId == "honkai3" && (server is "os" or "jp" or "kr" or "asia")
-                    ? "global"
-                    : server;
-                string appBiz = $"{gameId}_{hypServer}";
-                if (!HoYoPlayGameMap.IsKnown(appBiz)) return null;
-                string biz = HoYoPlayGameMap.ToHoYoPlayBiz(appBiz);
-                string key = hypServer is "cn" or "bilibili"
+                var channel = GameProfiles.FindChannel($"{gameId}_{server}");
+                if (channel == null) return null;
+                string biz = channel.HoYoPlayBiz;
+                string key = !channel.Biz.IsGlobalServer()
                     ? $@"HKEY_CURRENT_USER\Software\miHoYo\HYP\1_1\{biz}"
                     : $@"HKEY_CURRENT_USER\Software\Cognosphere\HYP\1_0\{biz}";
                 // Match Starward: use Registry.GetValue with full HKEY path
@@ -106,21 +90,16 @@ namespace GenShin_Launcher_Plus.Service
             {
                 var launcherDirs = FindLauncherDirectories();
                 string exeName = server is "cn" or "bilibili" ? profile.CnExeName : profile.GlobalExeName;
-                string? directoryName = profile.GetInstallDirectory(new GameBiz($"{profile.Id}_{server}"));
-                if (directoryName == null && ToFolderHint(profile.Id) is { } hint)
-                    directoryName = $"{hint} Game";
+                string directoryName = profile.GetInstallDirectory(new GameBiz($"{profile.Id}_{server}"));
 
                 foreach (var launcherDir in launcherDirs)
                 {
                     string gamesDir = Path.Combine(launcherDir, "games");
                     if (!Directory.Exists(gamesDir)) continue;
 
-                    if (directoryName != null)
-                    {
-                        string candidate = Path.Combine(gamesDir, directoryName);
-                        if (HasGameExecutable(candidate, exeName))
-                            results.Add(candidate);
-                    }
+                    string candidate = Path.Combine(gamesDir, directoryName);
+                    if (HasGameExecutable(candidate, exeName))
+                        results.Add(candidate);
 
                     // Keep scanning after a same-name client from a different
                     // server. Validation happens for every candidate later.
@@ -149,7 +128,9 @@ namespace GenShin_Launcher_Plus.Service
                 @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall",
             };
             // Game biz prefixes to match
-            string[] prefixes = { "hk4e_", "hkrpg_", "nap_", "bh3_", "hyg_", "HYP_" };
+            var prefixes = GameProfiles.All.SelectMany(profile => profile.Channels)
+                .Select(channel => new GameBiz(channel.HoYoPlayBiz).Game + "_").Append("HYP_")
+                .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
 
             foreach (string root in roots)
             {
@@ -205,6 +186,7 @@ namespace GenShin_Launcher_Plus.Service
         static List<string> TryCommonPaths(GameProfile profile, string server)
         {
             var results = new List<string>();
+            var biz = new GameBiz($"{profile.Id}_{server}");
             string exe = server is "cn" or "bilibili" ? profile.CnExeName : profile.GlobalExeName;
             string[] drives = { @"C:", @"D:", @"E:", @"F:" };
             string[] roots =
@@ -220,9 +202,9 @@ namespace GenShin_Launcher_Plus.Service
                 profile.DisplayName,
                 profile.Id,
                 Path.GetFileNameWithoutExtension(exe),
-                profile.GetInstallDirectory(new GameBiz($"{profile.Id}_{server}")) ?? $"{ToFolderHint(profile.Id)} Game",
+                profile.GetInstallDirectory(biz),
                 $"{profile.DisplayName} ({server})",
-                $"{ToFolderHint(profile.Id)} ({server})",
+                $"{profile.GetSuggestedInstallFolder(biz)} ({server})",
             };
             foreach (var d in drives)
                 foreach (var r in roots)
@@ -249,7 +231,9 @@ namespace GenShin_Launcher_Plus.Service
                 && File.Exists(Path.Combine(path, configuredExe));
             if (!cnExe && !globalExe && !configuredExists) return null;
 
-            var detectedServer = DetectServerFromConfig(path) ?? trustedServerHint;
+            var (installedGame, installedServer) = ReadInstalledIdentity(path);
+            if (installedGame != null && !string.Equals(installedGame, profile.Id, StringComparison.OrdinalIgnoreCase)) return null;
+            var detectedServer = installedServer ?? trustedServerHint;
             if (string.IsNullOrWhiteSpace(detectedServer))
             {
                 // Different executable names can identify CN/global without
@@ -267,7 +251,7 @@ namespace GenShin_Launcher_Plus.Service
                     detectedServer = "unknown";
                 }
             }
-            if (!allowDifferentServer && !ServersCompatible(preferredServer, detectedServer))
+            if (!allowDifferentServer && !new GameBiz($"{profile.Id}_{preferredServer}").MatchesInstalledServer(detectedServer))
                 return null;
 
             string exe = detectedServer switch
@@ -292,8 +276,13 @@ namespace GenShin_Launcher_Plus.Service
                    File.Exists(Path.Combine(path, configured));
         }
 
-        public static string? DetectServerFromConfig(string gamePath)
+        public static string? DetectServerFromConfig(string gamePath) => ReadInstalledIdentity(gamePath).Server;
+
+        internal static (string? Game, string? Server) ReadInstalledIdentity(string gamePath)
         {
+            string? game = null;
+            string? gameBizServer = null;
+            string? channelServer = null;
             try
             {
                 var configPath = Path.Combine(gamePath, "config.ini");
@@ -310,16 +299,24 @@ namespace GenShin_Launcher_Plus.Service
 
                         if (key.Equals("cps", StringComparison.OrdinalIgnoreCase))
                         {
-                            if (value.Contains("bilibili", StringComparison.OrdinalIgnoreCase)) return "bilibili";
-                            if (value.Contains("hoyoverse", StringComparison.OrdinalIgnoreCase)) return "global";
-                            if (value.Contains("mihoyo", StringComparison.OrdinalIgnoreCase)) return "cn";
+                            if (value.Contains("bilibili", StringComparison.OrdinalIgnoreCase)) channelServer = "bilibili";
+                            else if (value.Contains("hoyoverse", StringComparison.OrdinalIgnoreCase)) channelServer = "global";
+                            else if (value.Contains("mihoyo", StringComparison.OrdinalIgnoreCase)) channelServer = "cn";
                         }
                         else if (key.Equals("game_biz", StringComparison.OrdinalIgnoreCase))
                         {
-                            if (value.EndsWith("_bilibili", StringComparison.OrdinalIgnoreCase)) return "bilibili";
-                            if (value.EndsWith("_global", StringComparison.OrdinalIgnoreCase)) return "global";
-                            if (value.EndsWith("_cn", StringComparison.OrdinalIgnoreCase)) return "cn";
+                            if (GameProfiles.FindChannel(value) is { } channel)
+                            {
+                                game = channel.Biz.Game;
+                                gameBizServer = channel.Biz.Server;
+                            }
+                            else
+                            {
+                                var server = new GameBiz(value.ToLowerInvariant()).Server;
+                                if (server is "cn" or "global" or "bilibili") gameBizServer = server;
+                            }
                         }
+                        if (game != null && channelServer != null) break;
                     }
                 }
             }
@@ -328,25 +325,22 @@ namespace GenShin_Launcher_Plus.Service
                 GenShin_Launcher_Plus.Helper.Logger.Warn($"Detect server from config failed: {ex.Message}", "Search");
             }
 
-            // The launcher creates explicit sibling names such as
-            // "Star Rail (global)". Preserve that useful hint if config.ini
-            // is absent or incomplete.
+            // 游戏标识决定所属产品，cps 可进一步区分共用主程序的官方服和渠道服。
+            if ((channelServer ?? gameBizServer) is { } configuredServer) return (game, configuredServer);
+
+            // 仅在配置没有区服字段时使用安装目录末尾的区服标记。
             try
             {
                 string directoryName = new DirectoryInfo(gamePath).Name;
                 foreach (var server in new[] { "cn", "global", "bilibili", "os", "jp", "kr", "asia" })
                 {
                     if (directoryName.EndsWith($"({server})", StringComparison.OrdinalIgnoreCase))
-                        return server;
+                        return (game, server);
                 }
             }
             catch { }
-            return null;
+            return (game, null);
         }
 
-        private static bool ServersCompatible(string requested, string detected)
-            => string.Equals(requested, detected, StringComparison.OrdinalIgnoreCase)
-               || (requested is "global" or "os" or "jp" or "kr" or "asia"
-                   && detected is "global" or "os" or "jp" or "kr" or "asia");
     }
 }
