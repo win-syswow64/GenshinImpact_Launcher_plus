@@ -1,5 +1,9 @@
 using CommunityToolkit.Mvvm.ComponentModel;
+using GenShin_Launcher_Plus.Models;
+using GenShin_Launcher_Plus.Service.Library;
+using GenShin_Launcher_Plus.ViewModels;
 using GenShin_Launcher_Plus.Views;
+using System.Linq;
 
 namespace GenShin_Launcher_Plus.Core
 {
@@ -22,6 +26,7 @@ namespace GenShin_Launcher_Plus.Core
         void NavigateLibrary();
         void NavigateFeatures(string area);
         void OpenFeature(string destination);
+        void RefreshGameContext(GameBiz biz);
         /// <summary>Opens the inert UI mock for a planned feature (no behaviour attached).</summary>
         void OpenFeaturePreview(string featureId);
     }
@@ -73,7 +78,12 @@ namespace GenShin_Launcher_Plus.Core
         public void NavigateUsers() => Show(new UsersPage(), "accounts");
         public void NavigateScreenshots() => Show(new ScreenshotsPage(), "screenshots");
         public void NavigateCapture() => Show(new ScreenshotToolsPage(), "capture");
-        public void NavigateLibrary() => Show(new GachaPlusPage(), "library");
+        public void NavigateLibrary()
+        {
+            var biz = App.Current.DataModel.ActiveBiz;
+            if (SupportsGacha(biz)) Show(new GachaPlusPage(), "library");
+            else Show(new TimePlusPage(biz.Game), "library");
+        }
         public void NavigateFeatures(string area)
         {
             _featureArea = "records";
@@ -81,6 +91,47 @@ namespace GenShin_Launcher_Plus.Core
         }
 
         private string _featureArea = "tools";
+
+        private static bool SupportsGacha(GameBiz biz) => LauncherFeatureCatalog.For(biz, "all").Any(x => x.Id == "gacha-plus");
+
+        public void RefreshGameContext(GameBiz biz)
+        {
+            switch (CurrentPage)
+            {
+                case CommunityRecordsPage records:
+                    var previous = (CommunityRecordsViewModel)records.DataContext;
+                    var route = records.Route;
+                    if (route.StartsWith("records-", System.StringComparison.Ordinal) && route != "records-monthly")
+                        route = "records-" + biz.Game;
+                    Show(new CommunityRecordsPage(route, previous.SelectedPage?.Kind, previous.SelectedAccount), "records");
+                    break;
+                case LibraryPage library when SupportsGacha(biz):
+                    Show(new LibraryPage(library.SelectedTab), "library");
+                    break;
+                case LibraryPage or TimePlusPage:
+                    Show(new TimePlusPage(biz.Game), "library");
+                    break;
+                case GachaPlusPage: NavigateLibrary(); break;
+                case ScreenshotsPage: NavigateScreenshots(); break;
+                case UsersPage: NavigateUsers(); break;
+                case FeatureHubPage hub:
+                    Show(new FeatureHubPage(hub.Area, OpenFeature, OpenFeaturePreview), CurrentSection);
+                    break;
+                case ReservationPage: OpenFeature("reservation"); break;
+                case AuthPage: OpenFeature("auth"); break;
+                case NoticesPage notices:
+                    var category = ((NoticesPageViewModel)notices.DataContext).SelectedCategory?.Value;
+                    Show(new NoticesPage(category), "tools");
+                    break;
+                case GraphicsPage: OpenFeature("graphics"); break;
+                case BackgroundGalleryPage: OpenFeature("background-gallery"); break;
+                case RuntimeToolsPage { DataContext: RuntimeToolsPageViewModel { Section: "cloud-gacha" } }:
+                    OpenFeature(CloudGameLauncher.IsSupported(biz) ? "cloud-gacha" : "feature-hub");
+                    break;
+                case BeyondPage when biz.Game != "genshin": NavigateLibrary(); break;
+                case BeyondPage: OpenFeature("beyond"); break;
+            }
+        }
 
         public void OpenFeaturePreview(string featureId)
         {
@@ -102,14 +153,17 @@ namespace GenShin_Launcher_Plus.Core
                 case "notices": Show(new NoticesPage(), "tools"); break;
                 case "screenshots": NavigateScreenshots(); break;
                 case "capture": NavigateCapture(); break;
-                case "gacha": Show(new GachaPlusPage(), "library"); break;
-                case "gacha-plus": Show(new GachaPlusPage(), "library"); break;
+                case "gacha":
+                case "gacha-plus": NavigateLibrary(); break;
                 case "beyond": Show(new BeyondPage(), "beyond"); break;
                 case "time-plus": Show(new TimePlusPage(), "library"); break;
                 case "graphics": Show(new GraphicsPage(), "tools"); break;
                 case "background-tasks": Show(new BackgroundTasksPage(), "tools"); break;
-                case "time": Show(new LibraryPage(1), "library"); break;
-                case "cloud": Show(new LibraryPage(2), "library"); break;
+                case "time":
+                case "cloud":
+                    var biz = App.Current.DataModel.ActiveBiz;
+                    Show(SupportsGacha(biz) ? new LibraryPage(destination == "cloud" ? 2 : 1) : new TimePlusPage(biz.Game), "library");
+                    break;
                 case "overlay":
                 case "hotkeys":
                 case "controller":

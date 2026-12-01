@@ -124,11 +124,16 @@ public sealed class GameUninstallService
     {
         var candidates = new List<string>();
         if (backupScreenshots)
-            foreach (var name in new[] { "Screenshots", "ScreenShots", "Screenshot", "ScreenShot" })
+        {
+            var screenshotDirectories = new[] { "Screenshots", "ScreenShots", "Screenshot", "ScreenShot" }.AsEnumerable();
+            if (GameProfiles.FindById(new GameBiz(gameBiz).Game)?.ScreenshotDirectory is { } directory)
+                screenshotDirectories = screenshotDirectories.Prepend(directory);
+            foreach (var name in screenshotDirectories)
             {
                 var path = Path.Combine(installPath, name);
                 if (Directory.Exists(path)) candidates.Add(path);
             }
+        }
         if (backupUserData)
             foreach (var name in new[] { "UserData", "userdata" })
             {

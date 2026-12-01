@@ -9,7 +9,7 @@ public partial class CommunityRecordsPage : UserControl
     private int _selectionRevision;
     public string Route { get; }
 
-    public CommunityRecordsPage(string route)
+    public CommunityRecordsPage(string route, CommunityPageKind? previousPage = null, CommunityAccount? previousAccount = null)
     {
         InitializeComponent();
         Route = route;
@@ -17,7 +17,10 @@ public partial class CommunityRecordsPage : UserControl
         var auth = App.Current.Services.GetRequiredService<CommunityAuthService>();
         var records = App.Current.Services.GetRequiredService<CommunityRecordService>();
         var selfQuery = App.Current.Services.GetRequiredService<CommunitySelfQueryService>();
-        DataContext = new CommunityRecordsViewModel(route, data.ActiveBiz.Game, auth, records, selfQuery);
+        var biz = data.ActiveBiz;
+        var region = biz.IsGlobalServer() ? CommunityRegion.Global : CommunityRegion.China;
+        DataContext = new CommunityRecordsViewModel(route, biz.Game, auth, records, selfQuery, previousPage,
+            region, previousAccount?.Region == region ? previousAccount.Id : null);
         Loaded += async (_, _) =>
         {
             if (DataContext is CommunityRecordsViewModel vm && vm.HasAccounts)

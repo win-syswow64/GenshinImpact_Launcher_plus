@@ -1073,8 +1073,12 @@ namespace GenShin_Launcher_Plus.ViewModels
             if (string.IsNullOrEmpty(path)) return;
             try
             {
-                var packs = await Task.Run(() => Directory.Exists(path)
-                    ? GameInstallService.GetAudioPackStatus(path, profile, biz) : new List<AudioPackInfo>());
+                var packs = await Task.Run(async () =>
+                {
+                    if (!Directory.Exists(path)) return new List<AudioPackInfo>();
+                    var config = await HoYoPlayApiService.GetGameConfigAsync(biz.Value).ConfigureAwait(false);
+                    return GameInstallService.GetAudioPackStatus(path, profile, biz, config);
+                });
                 if (scan != _audioScanVersion || data.ActiveGameBiz != biz.Value) return;
                 var selected = data.GetSelectedAudioLanguages(biz.Value);
                 bool hasSelection = data.HasSelectedAudioLanguages(biz.Value);
@@ -1093,6 +1097,7 @@ namespace GenShin_Launcher_Plus.ViewModels
                 App.Current.DataModel.ActiveGameBiz,
                 AudioPacks.Where(x => x.IsSelected).Select(x => x.Field));
             OnPropertyChanged(nameof(AudioPacks));
+            _ = App.Current.ThisMainWindow?.ViewModel.RefreshGameStateAsync();
         }
 
         private async void InstallAudioPack(string? audioField)
@@ -1106,6 +1111,7 @@ namespace GenShin_Launcher_Plus.ViewModels
                 gameBiz,
                 AudioPacks.Where(x => x.IsSelected || string.Equals(x.Field, audioField, StringComparison.OrdinalIgnoreCase))
                     .Select(x => x.Field));
+            _ = App.Current.ThisMainWindow?.ViewModel.RefreshGameStateAsync();
             IsAudioDownloading = true;
             AudioPackStatusText = $"正在下载 {audioField} 音频包...";
             try
@@ -1238,6 +1244,7 @@ namespace GenShin_Launcher_Plus.ViewModels
                 {
                     File.Delete(Path.Combine(Service.Shell.UserDataLocation.Resolve(), userName));
                     RefreshAccountList();
+                    App.Current.ThisMainWindow?.ViewModel.RefreshAccountOptions();
                 }
             }
             else DialogHelper.ShowWarning(languages.ErrorSA, languages.Error);
@@ -1269,6 +1276,7 @@ namespace GenShin_Launcher_Plus.ViewModels
                 File.WriteAllText(filePath, data);
                 App.Current.DataModel.SwitchUser = fileName;
                 RefreshAccountList(fileName);
+                App.Current.ThisMainWindow?.ViewModel.RefreshAccountOptions();
                 App.Current.NoticeOverAllBase.SwitchUser = $"{languages.UserNameLab} : {displayName}";
                 App.Current.NoticeOverAllBase.IsSwitchUser = Visibility.Visible;
                 FlashSaveIndicator();
@@ -1309,6 +1317,7 @@ namespace GenShin_Launcher_Plus.ViewModels
                 App.Current.NoticeOverAllBase.SwitchUser = $"{languages.UserNameLab} : {account.DisplayName}";
                 App.Current.NoticeOverAllBase.IsSwitchUser = Visibility.Visible;
                 RefreshAccountList(userName);
+                App.Current.ThisMainWindow?.ViewModel.RefreshAccountOptions();
                 FlashSaveIndicator();
             }
             catch (Exception ex)

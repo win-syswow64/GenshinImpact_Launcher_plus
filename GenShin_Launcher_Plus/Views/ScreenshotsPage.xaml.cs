@@ -60,11 +60,12 @@ namespace GenShin_Launcher_Plus.Views
             _vm.LoadingText = lang?.DownProgress ?? "Loading...";
             _vm.EmptyText = lang?.ScreenPathErr ?? "No screenshots found";
 
-            var gamePath = App.Current.DataModel.GamePath;
             var gameBiz = App.Current.DataModel.ActiveGameBiz;
+            var gamePath = App.Current.DataModel.GetExactGamePath(gameBiz);
+            var defaultFolder = App.Current.DataModel.ActiveGame.ScreenshotDirectory ?? "ScreenShot";
             try
             {
-                var fallbackPath = System.IO.Path.Combine(gamePath, "ScreenShot");
+                var fallbackPath = System.IO.Path.Combine(gamePath, defaultFolder);
                 if (!string.IsNullOrWhiteSpace(gamePath) && System.IO.Directory.Exists(gamePath))
                     _folderService!.EnsureFolder(fallbackPath, "游戏截图", isBackup: true);
                 var folders = _folderService!.Folders;
@@ -78,7 +79,7 @@ namespace GenShin_Launcher_Plus.Views
                     var config = await HoYoPlayApiService.GetGameConfigAsync(gameBiz, token);
                     token.ThrowIfCancellationRequested();
                     var screenshotPath = string.IsNullOrWhiteSpace(gamePath) ? null : HoYoPlayApiService.ResolveSafeChildPath(
-                        gamePath, config?.ScreenshotDirectory ?? "ScreenShot");
+                        gamePath, config?.ScreenshotDirectory ?? defaultFolder);
                     if (screenshotPath != null && screenshotPath != fallbackPath)
                     {
                         _folderService.EnsureFolder(screenshotPath, "游戏截图配置目录", isBackup: true);
@@ -88,9 +89,9 @@ namespace GenShin_Launcher_Plus.Views
                 }
                 catch (OperationCanceledException) { throw; }
                 catch (Exception) { /* Offline metadata must not hide local screenshots. */ }
+                token.ThrowIfCancellationRequested();
                 _libraryService.StartWatching(folders.Where(x => x.IsEnabled).Select(x => x.FolderPath));
                 _libraryService.Changed += OnLibraryChanged;
-                token.ThrowIfCancellationRequested();
             }
             catch (OperationCanceledException) { return; }
             catch (Exception ex)

@@ -138,6 +138,8 @@ public sealed class BackgroundGalleryPageViewModel : ObservableObject
     public ICommand ToggleMuteCommand { get; }
     public ICommand ApplyAccentCommand { get; }
 
+    public void Cancel() => _operation?.Cancel();
+
     public async Task LoadAsync()
     {
         var profile = _activeProfile();
@@ -153,6 +155,7 @@ public sealed class BackgroundGalleryPageViewModel : ObservableObject
         try
         {
             var entries = await _source.LoadAsync(profile, _activeGameBiz(), cancellation.Token).ConfigureAwait(true);
+            cancellation.Token.ThrowIfCancellationRequested();
             Items.Clear();
             foreach (var entry in entries) Items.Add(new BackgroundGalleryItemRow(entry));
             OnPropertyChanged(nameof(HasItems));
@@ -169,7 +172,7 @@ public sealed class BackgroundGalleryPageViewModel : ObservableObject
         finally
         {
             cancellation.Dispose();
-            _operation = null;
+            if (ReferenceEquals(_operation, cancellation)) _operation = null;
         }
     }
 
@@ -182,6 +185,7 @@ public sealed class BackgroundGalleryPageViewModel : ObservableObject
             return;
         }
         var entry = Items[SelectedIndex].Entry;
+        var gameBiz = _activeGameBiz();
         var profile = _activeProfile();
         if (profile is null) return;
 
@@ -210,10 +214,12 @@ public sealed class BackgroundGalleryPageViewModel : ObservableObject
                 string? fallback = string.IsNullOrWhiteSpace(entry.ImageUrl)
                     ? null
                     : await _source.CacheAsync(entry.ImageUrl!, profile.Id, CancellationToken.None).ConfigureAwait(true);
+                if (_activeGameBiz() != gameBiz) return;
                 _presenter.ApplyVideo(playback, theme, fallback);
             }
             else
             {
+                if (_activeGameBiz() != gameBiz) return;
                 _presenter.ApplyImage(cached);
             }
 

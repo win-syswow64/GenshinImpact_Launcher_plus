@@ -234,6 +234,8 @@ public sealed class TimePlusViewModel : ObservableObject
     public ICommand ExportCommand { get; }
     public ICommand CancelCommand { get; }
 
+    internal void SelectGame(string game) => SelectedGame = Games.FirstOrDefault(x => x.Id == game) ?? Games[0];
+
     public async Task LoadAsync()
     {
         await RunAsync(async ct =>

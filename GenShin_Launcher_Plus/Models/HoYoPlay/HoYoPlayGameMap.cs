@@ -5,9 +5,7 @@ using GenShin_Launcher_Plus.Models;
 namespace GenShin_Launcher_Plus.Models.HoYoPlay;
 
 /// <summary>
-/// HoYoPlay API game identifier mapping. The app uses friendly ids
-/// (genshin/starrail/zzz/honkai3), while HoYoPlay and Starward use
-/// hk4e/hkrpg/nap/bh3.
+/// Maps launcher game identifiers to HoYoPlay's game and channel metadata.
 /// </summary>
 public static class HoYoPlayGameMap
 {
@@ -39,6 +37,9 @@ public static class HoYoPlayGameMap
         ["zzz_global"] = new("zzz_global", "nap_global", "U5hbdsT9W7", GlobalOfficialLauncherId, 1, 1),
         ["zzz_bilibili"] = new("zzz_bilibili", "nap_bilibili", "HXAFlmYa17", BilibiliZZZLauncherId, 14, 0),
 
+        [GameBiz.petitplanet_cn] = new(GameBiz.petitplanet_cn, "hyg_cn", "ERYDdvf0w8", ChinaOfficialLauncherId, 1, 1),
+        [GameBiz.petitplanet_global] = new(GameBiz.petitplanet_global, "hyg_global", "viiywh5G2H", GlobalOfficialLauncherId, 1, 1),
+
         ["honkai3_cn"] = new("honkai3_cn", "bh3_cn", "osvnlOc0S8", ChinaOfficialLauncherId, 1, 1),
         ["honkai3_global"] = new("honkai3_global", "bh3_global", "5TIVvvcwtM", GlobalOfficialLauncherId, 1, 1),
         ["honkai3_os"] = new("honkai3_os", "bh3_global", "bxPTXSET5t", GlobalOfficialLauncherId, 1, 1),
@@ -58,6 +59,8 @@ public static class HoYoPlayGameMap
         ["nap_cn"] = "zzz_cn",
         ["nap_global"] = "zzz_global",
         ["nap_bilibili"] = "zzz_bilibili",
+        ["hyg_cn"] = GameBiz.petitplanet_cn,
+        ["hyg_global"] = GameBiz.petitplanet_global,
         ["bh3_cn"] = "honkai3_cn",
         ["bh3_global"] = "honkai3_global",
     };

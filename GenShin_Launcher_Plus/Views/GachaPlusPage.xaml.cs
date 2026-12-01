@@ -19,7 +19,11 @@ public partial class GachaPlusPage : UserControl
             App.Current.Services.GetRequiredService<GachaMetadataService>(),
             () => App.Current.DataModel.GetExactGamePath(App.Current.DataModel.ActiveBiz.Value) ?? "", restrictToActiveGame: true);
         ViewModel.BackCommand = new RelayCommand(() => App.Current.ThisMainWindow.NavigateBack());
-        Loaded += async (_, _) => { await ViewModel.LoadAsync(); await ViewModel.RefreshIconsAsync(); };
+        Loaded += async (_, _) =>
+        {
+            await ViewModel.LoadAsync();
+            if (IsLoaded) await ViewModel.RefreshIconsAsync();
+        };
         Unloaded += (_, _) => ViewModel.Cancel();
     }
 

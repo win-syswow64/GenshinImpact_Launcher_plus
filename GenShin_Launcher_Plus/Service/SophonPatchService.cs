@@ -112,7 +112,7 @@ internal static class SophonPatchService
             item.Patch.MD5, ct, progress, DownloadLimiter.Shared, reusedProgress: reusedProgress);
 
     public static async Task<UpdateResult> RunAsync(string gameBiz, GameBranchPackageInfo branch,
-        string localVersion, ChunkDownloadPlan plan, Action<string> status, CancellationToken ct,
+        string localVersion, ChunkDownloadPlan plan, SophonResourceSelection selection, Action<string> status, CancellationToken ct,
         Action<long, long>? progress = null)
     {
         var result = new UpdateResult([], new HashSet<string>(StringComparer.OrdinalIgnoreCase));
@@ -126,7 +126,8 @@ internal static class SophonPatchService
                 .ToDictionary(f => f.RelativePath, StringComparer.OrdinalIgnoreCase);
             var candidates = new List<Candidate>();
             var fields = plan.Files.Select(f => f.ManifestField).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            foreach (var manifest in build.Manifests.Where(m => fields.Contains(m.MatchingField)))
+            foreach (var manifest in build.Manifests.Where(m =>
+                fields.Contains(selection.GetMatchingField(m.CategoryId, m.MatchingField) ?? "")))
             {
                 if (manifest.DiffDownload.Encryption != 0) continue;
                 status("正在获取差分更新清单...");

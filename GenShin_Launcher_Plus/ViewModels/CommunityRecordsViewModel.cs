@@ -41,7 +41,9 @@ public sealed class CommunityRecordsViewModel : ObservableObject
     private CancellationTokenSource? _refreshCancellation;
     private bool _updatingSelectors;
 
-    public CommunityRecordsViewModel(string route, string launcherGame, CommunityAuthService auth, CommunityRecordService records, CommunitySelfQueryService? selfQuery = null)
+    public CommunityRecordsViewModel(string route, string launcherGame, CommunityAuthService auth, CommunityRecordService records,
+        CommunitySelfQueryService? selfQuery = null, CommunityPageKind? previousPage = null,
+        CommunityRegion region = CommunityRegion.China, string? previousAccountId = null)
     {
         _route = route;
         _launcherGame = launcherGame;
@@ -49,7 +51,8 @@ public sealed class CommunityRecordsViewModel : ObservableObject
         _records = records;
         _selfQuery = selfQuery;
         _selectedQueryType = QueryTypes.FirstOrDefault();
-        RefreshAccounts();
+        _selectedRegion = region;
+        RefreshAccounts(previousAccountId);
         BeginLoginCommand = new RelayCommand(BeginLogin);
         ImportCredentialsCommand = new AsyncRelayCommand(ImportCredentialsAsync);
         CancelLoginCommand = new RelayCommand(CancelLogin);
@@ -58,8 +61,15 @@ public sealed class CommunityRecordsViewModel : ObservableObject
         InitializeSelfQueryCommand = new RelayCommand(InitializeSelfQuery);
         FetchSelfQueryCommand = new AsyncRelayCommand(FetchSelfQueryAsync, () => !IsBusy);
         Pages = BuildNavigation(launcherGame);
-        _selectedPage = Pages.FirstOrDefault(x => route == "daily" ? x.Kind == CommunityPageKind.DailyNote
-            : route == "records-monthly" ? x.Name.Contains("札记") || x.Name.Contains("月") : false) ?? Pages.FirstOrDefault();
+        _selectedPage = Pages.FirstOrDefault(item => item.Kind == previousPage);
+        if (_selectedPage == null && (route == "records-monthly" || previousPage is { } month && IsMonthlyPage(month)))
+            _selectedPage = Pages.FirstOrDefault(item => IsMonthlyPage(item.Kind));
+        if (_selectedPage == null && route == "daily")
+            _selectedPage = Pages.FirstOrDefault(item => item.Kind == CommunityPageKind.DailyNote);
+        if (_selectedPage == null && (previousPage.HasValue || route == "records-" + launcherGame))
+            _selectedPage = Pages.FirstOrDefault(item => !IsMonthlyPage(item.Kind) && item.Kind != CommunityPageKind.DailyNote);
+        _selectedPage ??= Pages.FirstOrDefault();
+        if (Pages.Count == 0) Status = "当前游戏暂无可用的战绩与便笺。";
     }
 
     public IReadOnlyList<CommunityNavigationItem> Pages { get; }
@@ -78,10 +88,14 @@ public sealed class CommunityRecordsViewModel : ObservableObject
     private static IReadOnlyList<CommunityNavigationItem> BuildNavigation(string game)
     {
         var kinds = PageKindsForRoute("records-" + game, game).ToList();
+        if (kinds.Count == 0) return Array.Empty<CommunityNavigationItem>();
         foreach (var kind in PageKindsForRoute("records-monthly", game)) if (!kinds.Contains(kind)) kinds.Insert(0, kind);
         kinds.Add(CommunityPageKind.DailyNote);
         return kinds.Select(x => new CommunityNavigationItem(x, x.Title().Split(" · ").Last(), "\uE734")).ToList();
     }
+
+    private static bool IsMonthlyPage(CommunityPageKind kind) => kind is CommunityPageKind.GenshinTravelersDiary
+        or CommunityPageKind.StarRailTrailblazeCalendar or CommunityPageKind.ZzzInterKnotMonthlyReport;
 
     public string Route => _route;
     public string Game => _launcherGame;
@@ -146,14 +160,15 @@ public sealed class CommunityRecordsViewModel : ObservableObject
     public ICommand InitializeSelfQueryCommand { get; }
     public ICommand FetchSelfQueryCommand { get; }
 
-    public void RefreshAccounts()
+    public void RefreshAccounts(string? preferredAccountId = null)
     {
-        string? previous = SelectedAccount?.Id;
+        string? previous = preferredAccountId ?? SelectedAccount?.Id;
         _updatingSelectors = true;
         try
         {
             Accounts = _auth.GetAccounts();
-            _selectedAccount = Accounts.FirstOrDefault(x => x.Id == previous) ?? Accounts.FirstOrDefault();
+            _selectedAccount = Accounts.FirstOrDefault(x => x.Id == previous)
+                ?? Accounts.FirstOrDefault(x => x.Region == SelectedRegion) ?? Accounts.FirstOrDefault();
             OnPropertyChanged(nameof(SelectedAccount));
         }
         finally { _updatingSelectors = false; }
@@ -280,7 +295,7 @@ public sealed class CommunityRecordsViewModel : ObservableObject
 
     private async Task RefreshAsync()
     {
-        if (IsBusy) return;
+        if (IsBusy || Pages.Count == 0) return;
         IsBusy = true;
         ErrorText = string.Empty;
         using var cancellation = new CancellationTokenSource();
@@ -338,7 +353,7 @@ public sealed class CommunityRecordsViewModel : ObservableObject
             return result;
         }
         foreach (var kind in SelectedPage is null ? Array.Empty<CommunityPageKind>() : new[] { SelectedPage.Kind })
-            result.Add(await _records.GetPageAsync(role, kind, kind is CommunityPageKind.GenshinTravelersDiary or CommunityPageKind.StarRailTrailblazeCalendar or CommunityPageKind.ZzzInterKnotMonthlyReport
+            result.Add(await _records.GetPageAsync(role, kind, IsMonthlyPage(kind)
                 ? DateTimeOffset.Now.ToString("yyyyMM") : "1", true, ct).ConfigureAwait(true));
         return result;
     }

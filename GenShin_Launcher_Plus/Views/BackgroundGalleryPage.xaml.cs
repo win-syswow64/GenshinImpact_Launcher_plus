@@ -25,6 +25,7 @@ public partial class BackgroundGalleryPage : UserControl
             () => app.DataModel.ActiveGameBiz);
         ViewModel.BackCommand = new RelayCommand(() => App.Current.ThisMainWindow.NavigateBack());
         Loaded += async (_, _) => await ViewModel.LoadAsync();
+        Unloaded += (_, _) => ViewModel.Cancel();
     }
 
     private async void Refresh_Click(object sender, RoutedEventArgs e) => await ViewModel.LoadAsync();

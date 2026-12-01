@@ -1,0 +1,66 @@
+{
+  "info": {
+    "version": "v4.2",
+    "export_app": "GenshinLauncherPlus",
+    "export_app_version": "1.6.1.5",
+    "export_timestamp": 1796130750
+  },
+  "hk4e": [
+    {
+      "uid": "10001",
+      "timezone": 8,
+      "list": [
+        {
+          "id": "1",
+          "uid": "10001",
+          "time": "2020-01-01 00:00:00",
+          "gacha_type": "301",
+          "rank_type": "4",
+          "name": "交互测试物品",
+          "uigf_gacha_type": "301"
+        }
+      ]
+    }
+  ],
+  "hkrpg": [
+    {
+      "uid": "10001",
+      "timezone": 8,
+      "list": [
+        {
+          "id": "1",
+          "uid": "10001",
+          "time": "2020-01-01 00:00:00",
+          "gacha_type": "11",
+          "rank_type": "4",
+          "name": "交互测试物品"
+        },
+        {
+          "id": "2",
+          "uid": "10001",
+          "time": "2020-01-01 00:00:00",
+          "gacha_type": "12",
+          "rank_type": "4",
+          "name": "交互测试物品"
+        }
+      ]
+    }
+  ],
+  "nap": [
+    {
+      "uid": "10001",
+      "timezone": 8,
+      "list": [
+        {
+          "id": "1",
+          "uid": "10001",
+          "time": "2020-01-01 00:00:00",
+          "gacha_type": "2",
+          "rank_type": "4",
+          "name": "交互测试物品"
+        }
+      ]
+    }
+  ],
+  "hk4e_ugc": []
+}

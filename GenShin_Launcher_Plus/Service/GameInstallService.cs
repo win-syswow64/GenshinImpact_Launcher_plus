@@ -471,7 +471,14 @@ public partial class GameInstallService : INotifyPropertyChanged
     {
         var biz = new GameBiz(gameBiz);
         var game = biz.Game;
-        var folder = game switch { "genshin" => "Genshin Impact", "starrail" => "Star Rail", "zzz" => "ZenlessZoneZero", "honkai3" => "Honkai Impact 3rd", _ => "miHoYo Game" };
+        var folder = GameProfiles.FindById(game)?.GetInstallDirectory(biz) ?? (game switch
+        {
+            "genshin" => "Genshin Impact",
+            "starrail" => "Star Rail",
+            "zzz" => "ZenlessZoneZero",
+            "honkai3" => "Honkai Impact 3rd",
+            _ => "miHoYo Game",
+        });
         // Keep every server in a separate folder.  This is essential for
         // switching servers safely, while still allowing NTFS hard links to
         // share identical files between folders on the same drive.
@@ -562,10 +569,15 @@ public partial class GameInstallService : INotifyPropertyChanged
                 ErrorText = "无法获取版本信息";
                 return;
             }
-            string? hardLinkPath = FindHardLinkSource(gameBiz, installPath);
+            var hardLinkSource = FindHardLinkSource(gameBiz, installPath);
+            string? hardLinkPath = hardLinkSource?.Path;
             var hardLinkAudioFields = GetAudioManifestFields(gameBiz, installPath);
-            if (hardLinkAudioFields.Count == 0 && !_session.Data.HasSelectedAudioLanguages(gameBiz))
-                hardLinkAudioFields.UnionWith(GetInstalledAudioManifestFields(hardLinkPath));
+            if (hardLinkAudioFields.Count == 0 && !_session.Data.HasSelectedAudioLanguages(gameBiz)
+                && hardLinkSource is { } source)
+            {
+                var sourceConfig = await HoYoPlayApiService.GetGameConfigAsync(source.GameBiz, token);
+                hardLinkAudioFields.UnionWith(GetInstalledAudioManifestFields(source.GameBiz, source.Path, sourceConfig));
+            }
             if (hardLinkAudioFields.Count > 0)
                 Logger.Info($"Audio manifests selected for hard-link: {string.Join(", ", hardLinkAudioFields)}", "Install");
 
@@ -734,10 +746,9 @@ public partial class GameInstallService : INotifyPropertyChanged
         await Task.Yield(); // let UI repaint
         int localMatched = await MarkLocalFilesAsync(plan, installPath, token);
         Logger.Info($"Update: {localMatched}/{plan.TotalFiles} files unchanged", "Install");
-        var patchResult = await RunPatchesAsync(releasedBranch, localVersion?.ToString() ?? "", plan, token);
+        // A verified file from another server can satisfy the target before any patch transfer.
         await ReuseInstalledServersAsync(plan, token, includeFinished: false);
-        StatusText = $"本地文件匹配: {localMatched}/{plan.TotalFiles}";
-        await Task.Yield();
+        var patchResult = await RunPatchesAsync(releasedBranch, localVersion?.ToString() ?? "", plan, selection, token);
 
         var toDownload = plan.Files.Where(f => !f.IsFinished).ToList();
         InstallSpaceService.EnsureEnough(InstallSpaceService.EstimateChunkRemainder(plan));
@@ -784,7 +795,7 @@ public partial class GameInstallService : INotifyPropertyChanged
             TryDeleteFile(PredownloadMarkerService.GetMarkerPath(installPath));
         CleanupTempFiles(installPath);
         State = GameInstallState.Finished;
-        StatusText = status;
+        StatusText = HasReusedResources ? $"{status} · {ReuseSummary}" : status;
         ProgressPercent = 100;
     }
 
@@ -1306,17 +1317,18 @@ public partial class GameInstallService : INotifyPropertyChanged
 
     private async Task<int> ReuseInstalledServersAsync(ChunkDownloadPlan plan, CancellationToken ct, bool includeFinished = true)
     {
-        if (!_session.Data.EnableHardLinkReuse)
+        if (!_session.Data.EnableHardLinkReuse || (!includeFinished && plan.Files.All(file => file.IsFinished)))
         {
             ReuseSummary = "";
             return 0;
         }
         State = GameInstallState.Verifying;
+        StatusText = "正在查找可复用的区服资源…";
         var result = await CrossServerReuseService.ReuseAsync(plan,
             FindHardLinkSources(plan.GameBiz, plan.InstallPath), text => StatusText = text, ct, includeFinished);
         Logger.Info($"Cross-server reuse: {result.LinkedFiles} links, saved {FormatBytes(result.SavedDownloadBytes)}", "Install");
-        ReuseSummary = result.LinkedFiles == 0 ? "" : $"跨服复用 {result.LinkedFiles} 个文件，减少下载 {FormatBytes(result.SavedDownloadBytes)}";
-        StatusText = ReuseSummary;
+        ReuseSummary = result.LinkedFiles == 0 ? "" : $"跨服复用 {result.LinkedFiles} 个文件，对应 {FormatBytes(result.SavedDownloadBytes)} 分片";
+        if (HasReusedResources) StatusText = ReuseSummary;
         ProgressPercent = 0;
         return result.LinkedFiles;
     }
@@ -1701,7 +1713,7 @@ public partial class GameInstallService : INotifyPropertyChanged
         var packages = resource.GamePackages
             .Concat((resource.AudioPackages ?? new List<GamePackageFileInfo>())
                 .Where(x => x.Language is { Length: > 0 } language
-                    && NormalizeAudioManifestField(language) is { } field && languages.Contains(field)))
+                    && VoicePackageRecords.NormalizeField(language) is { } field && languages.Contains(field)))
             .DistinctBy(package => (package.Url, package.Size, package.MD5))
             .ToList();
         if (packages.Any(package => package.Size < 0 || string.IsNullOrWhiteSpace(package.Url))
@@ -1732,7 +1744,7 @@ public partial class GameInstallService : INotifyPropertyChanged
         if (resources.Count == 0) return false;
 
         var totalBytes = resources.Sum(x => x.FileSize);
-        var hardLinkPath = predownload ? null : FindHardLinkSource(gameBiz, installPath);
+        var hardLinkPath = predownload ? null : FindHardLinkSource(gameBiz, installPath)?.Path;
         var reused = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         if (!predownload)
         {
@@ -1846,7 +1858,7 @@ public partial class GameInstallService : INotifyPropertyChanged
         if (selection == null) return false;
         _activeLease?.SetVersions(localVersion, selection.TargetVersion);
         var languages = GetAudioManifestFields(gameBiz, installPath);
-        selection = EnsureVoicePackages(release!, selection, true, installPath, languages);
+        selection = EnsureVoicePackages(release!, selection, true, gameBiz, installPath, languages);
         var packages = GetPackageFiles(selection.Resource, languages);
         if (packages.Count == 0) return false;
         InstallSpaceService.EnsureEnough(InstallSpaceService.Estimate(
@@ -1901,7 +1913,7 @@ public partial class GameInstallService : INotifyPropertyChanged
         var languages = GetAudioManifestFields(gameBiz, installPath);
         try
         {
-            selection = EnsureVoicePackages(release, selection, false, installPath, languages);
+            selection = EnsureVoicePackages(release, selection, false, gameBiz, installPath, languages);
             return await InstallPackageSelectionAsync(gameBiz, installPath, localVersion, selection, languages, ct);
         }
         catch (Exception ex) when (selection.SourceVersion != null && (ex is IOException or InvalidDataException or HttpRequestException))
@@ -1940,18 +1952,18 @@ public partial class GameInstallService : INotifyPropertyChanged
         return Version.TryParse(branchVersion, out var branch) && package == branch;
     }
 
-    private static PackageResourceSelection EnsureVoicePackages(GamePackageInfo release, PackageResourceSelection selection,
-        bool predownload, string installPath, IReadOnlySet<string> languages)
+    private PackageResourceSelection EnsureVoicePackages(GamePackageInfo release, PackageResourceSelection selection,
+        bool predownload, string gameBiz, string installPath, IReadOnlySet<string> languages)
     {
         if (selection.SourceVersion == null || languages.Count == 0) return selection;
         var full = SelectPackageResource(release, predownload, null);
         if (full == null) return selection;
-        var installed = GetInstalledAudioManifestFields(installPath);
+        var installed = GetInstalledAudioManifestFields(gameBiz, installPath, _activeGameConfig);
         var patchLanguages = GetPackageFiles(selection.Resource, languages)
             .Where(p => !string.IsNullOrWhiteSpace(p.Language))
-            .Select(p => NormalizeAudioManifestField(p.Language!)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            .Select(p => VoicePackageRecords.NormalizeField(p.Language!)).ToHashSet(StringComparer.OrdinalIgnoreCase);
         bool needsFullVoice = GetPackageFiles(full.Resource, languages).Any(p => p.Language is { Length: > 0 } language
-            && NormalizeAudioManifestField(language) is { } field && (!installed.Contains(field) || !patchLanguages.Contains(field)));
+            && VoicePackageRecords.NormalizeField(language) is { } field && (!installed.Contains(field) || !patchLanguages.Contains(field)));
         return needsFullVoice ? full : selection;
     }
 
@@ -1961,7 +1973,7 @@ public partial class GameInstallService : INotifyPropertyChanged
         var packages = GetPackageFiles(selection.Resource, languages);
         if (packages.Count == 0 || selection.Resource.GamePackages?.Count is not > 0) return false;
         _activeLease?.SetVersions(localVersion, selection.TargetVersion);
-        string? hlPath = FindHardLinkSource(gameBiz, installPath);
+        string? hlPath = FindHardLinkSource(gameBiz, installPath)?.Path;
         var cacheDir = Path.Combine(installPath, ".glp-package-cache");
         if (!CrossServerReuseService.IsSafePath(installPath, cacheDir)) throw new IOException("安装包缓存路径无效。");
         Directory.CreateDirectory(cacheDir);
@@ -2147,19 +2159,11 @@ public partial class GameInstallService : INotifyPropertyChanged
             MD5 = md5,
         }, sourceRoot, source, ct);
 
-    private static HashSet<string> GetInstalledAudioManifestFields(string? installPath)
+    private static HashSet<string> GetInstalledAudioManifestFields(string gameBiz, string installPath, GameLaunchConfig? config)
     {
-        var fields = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        if (string.IsNullOrEmpty(installPath) || !Directory.Exists(installPath))
-            return fields;
-
-        foreach (var pack in GetAudioPackStatus(installPath))
-        {
-            if (pack.IsInstalled && HoYoPlayApiService.IsAudioManifest(pack.Field))
-                fields.Add(pack.Field);
-        }
-
-        return fields;
+        var biz = new GameBiz(HoYoPlayGameMap.ToAppBiz(gameBiz));
+        return GetAudioPackStatus(installPath, GameProfiles.FindById(biz.Game), biz, config)
+            .Where(pack => pack.IsInstalled).Select(pack => pack.Field).ToHashSet(StringComparer.OrdinalIgnoreCase);
     }
 
     private HashSet<string> GetAudioManifestFields(string gameBiz, string? installPath)
@@ -2168,31 +2172,18 @@ public partial class GameInstallService : INotifyPropertyChanged
         var fields = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var language in selected)
         {
-            var field = NormalizeAudioManifestField(language);
+            var field = VoicePackageRecords.NormalizeField(language);
             if (!string.IsNullOrWhiteSpace(field)) fields.Add(field);
         }
 
         // Existing installs remain compatible with the old behavior: when no
         // explicit selection exists, keep the languages already present.
-        if (fields.Count == 0 && !_session.Data.HasSelectedAudioLanguages(gameBiz))
-            fields.UnionWith(GetInstalledAudioManifestFields(installPath));
+        if (fields.Count == 0 && !_session.Data.HasSelectedAudioLanguages(gameBiz) && !string.IsNullOrEmpty(installPath))
+            fields.UnionWith(GetInstalledAudioManifestFields(gameBiz, installPath, _activeGameConfig));
         return fields;
     }
 
-    private static string? NormalizeAudioManifestField(string value)
-    {
-        var normalized = value.Trim().ToLowerInvariant();
-        return normalized switch
-        {
-            "zh-cn" or "zh_cn" or "chinese" or "chinese(prc)" => "zh-cn",
-            "en-us" or "en_us" or "english" or "english(us)" => "en-us",
-            "ja-jp" or "ja_jp" or "japanese" => "ja-jp",
-            "ko-kr" or "ko_kr" or "korean" => "ko-kr",
-            _ => HoYoPlayApiService.GetAudioManifestLanguage(normalized),
-        };
-    }
-
-    private string? FindHardLinkSource(string gameBiz, string installPath)
+    private (string GameBiz, string Path)? FindHardLinkSource(string gameBiz, string installPath)
     {
         if (!_session.Data.EnableHardLinkReuse)
             return null;
@@ -2204,7 +2195,8 @@ public partial class GameInstallService : INotifyPropertyChanged
             var root = Path.GetPathRoot(installPath);
             if (string.IsNullOrEmpty(root)) return null;
             if (!new DriveInfo(root).DriveFormat.Equals("NTFS", StringComparison.OrdinalIgnoreCase)) return null;
-            Version? best = null; string? bestPath = null;
+            Version? best = null;
+            (string GameBiz, string Path)? candidate = null;
             foreach (var sourceBiz in profile.GetSupportedServers())
             {
                 var s = sourceBiz.Server;
@@ -2225,29 +2217,30 @@ public partial class GameInstallService : INotifyPropertyChanged
                     // A valid client without game_version is still a useful
                     // hard-link source. Prefer a known/newer version when one
                     // is available, matching Starward's candidate selection.
-                    if (bestPath == null || v != null && (best == null || v > best))
+                    if (candidate == null || v != null && (best == null || v > best))
                     {
                         best = v;
-                        bestPath = p;
+                        candidate = (other, p);
                     }
                 }
             }
-            if (bestPath != null) Logger.Info($"Hard link source: {bestPath}", "Install");
+            if (candidate is { } source) Logger.Info($"Hard link source: {source.Path}", "Install");
             else Logger.Info($"Hard link source not found for {gameBiz}", "Install");
-            return bestPath;
+            return candidate;
         }
         catch { return null; }
     }
 
     private async Task<SophonPatchService.UpdateResult> RunPatchesAsync(GameBranchPackageInfo branch, string localVersion,
-        ChunkDownloadPlan plan, CancellationToken ct)
+        ChunkDownloadPlan plan, SophonResourceSelection selection, CancellationToken ct)
     {
-        State = GameInstallState.Downloading;
+        var hasUnfinishedFiles = plan.Files.Any(file => !file.IsFinished);
+        State = hasUnfinishedFiles ? GameInstallState.Downloading : GameInstallState.Verifying;
         _totalBytes = 0; _downloadedBytes = 0;
-        StartSpeedTracking();
+        if (hasUnfinishedFiles) StartSpeedTracking();
         try
         {
-            return await SophonPatchService.RunAsync(plan.GameBiz, branch, localVersion, plan,
+            return await SophonPatchService.RunAsync(plan.GameBiz, branch, localVersion, plan, selection,
                 text => StatusText = text, ct, (done, total) =>
                 {
                     _totalBytes = total;
@@ -2277,7 +2270,7 @@ public partial class GameInstallService : INotifyPropertyChanged
 
     private async Task WriteVoiceStateAsync(string gameBiz, string installPath, IEnumerable<string> installedLanguages, CancellationToken ct)
     {
-        var names = installedLanguages.Distinct(StringComparer.OrdinalIgnoreCase).Select(NormalizeAudioManifestField)
+        var names = installedLanguages.Distinct(StringComparer.OrdinalIgnoreCase).Select(VoicePackageRecords.NormalizeField)
             .Select(field => field switch
             {
                 "zh-cn" => "Chinese",
@@ -2288,8 +2281,9 @@ public partial class GameInstallService : INotifyPropertyChanged
             }).OfType<string>().ToArray();
         if (names.Length == 0) return;
         var config = _activeGameConfig ??= await HoYoPlayApiService.GetGameConfigAsync(gameBiz, ct);
-        if (string.IsNullOrWhiteSpace(config?.AudioPackageScanFile)) return;
-        var path = HoYoPlayApiService.ResolveSafeChildPath(installPath, config.AudioPackageScanFile);
+        var relativePath = VoicePackageRecords.GetRelativePath(gameBiz, config);
+        if (relativePath == null) return;
+        var path = HoYoPlayApiService.ResolveSafeChildPath(installPath, relativePath);
         if (path == null || !CrossServerReuseService.IsSafePath(installPath, path))
             throw new IOException("官方语音配置路径无效。");
         var existing = File.Exists(path) ? await File.ReadAllLinesAsync(path, ct) : Array.Empty<string>();
@@ -2446,7 +2440,7 @@ public partial class GameInstallService : INotifyPropertyChanged
 
         try
         {
-            audioField = NormalizeAudioManifestField(audioField)
+            audioField = VoicePackageRecords.NormalizeField(audioField)
                 ?? throw new ArgumentException("不支持该语音语言。", nameof(audioField));
             var localVersion = await GameStateService.GetLocalVersionAsync(gameBiz, installPath, token)
                 ?? throw new IOException("请先安装游戏，再添加语音包。");
@@ -2523,7 +2517,7 @@ public partial class GameInstallService : INotifyPropertyChanged
         if (resource == null || !Version.TryParse(resource.Version, out var available) || available != localVersion)
             throw new IOException("没有与本地游戏版本匹配的语音包，请先更新游戏。");
         var packages = resource.AudioPackages?.Where(p => p.Language is { Length: > 0 } language &&
-            NormalizeAudioManifestField(language) == field).ToArray();
+            VoicePackageRecords.NormalizeField(language) == field).ToArray();
         if (packages is not { Length: > 0 }) throw new IOException($"当前版本未提供 {field} 语音包。");
         var cache = Path.Combine(installPath, ".glp-audio-cache", field);
         if (!CrossServerReuseService.IsSafePath(installPath, cache)) throw new IOException("语音包缓存路径无效。");
@@ -2553,8 +2547,12 @@ public partial class GameInstallService : INotifyPropertyChanged
         ProgressPercent = 100;
     }
 
-    /// <summary>Checks for local voice resources without walking the entire game directory.</summary>
     public static List<AudioPackInfo> GetAudioPackStatus(string installPath, GameProfile? profile = null, GameBiz? biz = null)
+        => GetAudioPackStatus(installPath, profile, biz, null);
+
+    /// <summary>Reads the official voice record when present, with a fallback for older installs.</summary>
+    internal static List<AudioPackInfo> GetAudioPackStatus(string installPath, GameProfile? profile, GameBiz? biz,
+        GameLaunchConfig? config)
     {
         var packs = new[]
         {
@@ -2563,7 +2561,9 @@ public partial class GameInstallService : INotifyPropertyChanged
             new AudioPackDefinition("ja-jp", "Japanese (ja-jp)", "Audio_Japanese_pkg_version", "Jp", new[] { "Japanese", "ja-jp", "ja_jp" }),
             new AudioPackDefinition("ko-kr", "Korean (ko-kr)", "Audio_Korean_pkg_version", "Kr", new[] { "Korean", "ko-kr", "ko_kr" }),
         };
-        var installed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var installed = VoicePackageRecords.ReadInstalledLanguages(installPath, biz?.Value, config);
+        if (installed != null) return BuildStatus(installed);
+        installed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var dataDirs = GetAudioScanDataDirs(installPath, profile, biz).ToArray();
         foreach (var pack in packs)
         {
@@ -2612,9 +2612,11 @@ public partial class GameInstallService : INotifyPropertyChanged
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
         }
-        return packs.Select(pack => new AudioPackInfo
+        return BuildStatus(installed);
+
+        List<AudioPackInfo> BuildStatus(HashSet<string> languages) => packs.Select(pack => new AudioPackInfo
         {
-            Field = pack.Field, DisplayName = pack.DisplayName, IsInstalled = installed.Contains(pack.Field),
+            Field = pack.Field, DisplayName = pack.DisplayName, IsInstalled = languages.Contains(pack.Field),
         }).ToList();
     }
 

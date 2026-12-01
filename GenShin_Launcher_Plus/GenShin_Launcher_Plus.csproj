@@ -60,6 +60,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\GenShin_Launcher_Plus.Games\GenShin_Launcher_Plus.Games.csproj" />
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.0.0-preview3" />
     <PackageReference Include="Google.Protobuf" Version="3.29.3" />
     <PackageReference Include="Newtonsoft.Json" Version="13.0.1" />
@@ -111,6 +112,7 @@
     <Resource Include="Images\honkai3_icon.png">
       <CopyToOutputDirectory>Never</CopyToOutputDirectory>
     </Resource>
+    <Resource Include="Images\petitplanet_icon.png" />
     <Resource Include="Images\AddUserButton.png">
       <CopyToOutputDirectory>Never</CopyToOutputDirectory>
     </Resource>

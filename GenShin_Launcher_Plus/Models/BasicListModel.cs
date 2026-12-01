@@ -9,6 +9,7 @@
         public string Uid { get; set; }
         public string SavedAt { get; set; }
         public bool IsCurrent { get; set; }
+        internal string? LoginFingerprint { get; set; }
     }
     public class DisplaySizeListModel
     {

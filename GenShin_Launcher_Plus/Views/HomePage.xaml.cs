@@ -15,6 +15,16 @@ namespace GenShin_Launcher_Plus.Views
         private void AccountSelector_DropDownOpened(object sender, System.EventArgs e)
             => App.Current.ThisMainWindow?.ViewModel.RefreshAccountOptions();
 
+        private void SwitchAccount_Click(object sender, System.Windows.RoutedEventArgs e)
+        {
+            if (sender is not Button { ContextMenu: { } menu, DataContext: MainWindowViewModel viewModel } button ||
+                viewModel.CanApplySelectedAccount || !viewModel.HasSwitchableAccounts)
+                return;
+
+            menu.PlacementTarget = button;
+            menu.IsOpen = true;
+        }
+
         private void AccountInfo_Click(object sender, System.Windows.RoutedEventArgs e)
         {
             var app = App.Current;

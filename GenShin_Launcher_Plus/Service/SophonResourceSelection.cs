@@ -57,13 +57,20 @@ internal sealed class SophonResourceSelection
         return new SophonResourceSelection(branch, scenario, removedCategories, removedFiles);
     }
 
-    public bool Includes(string categoryId, string? matchingField, bool includeAudio, IReadOnlySet<string>? audioFields)
+    public string? GetMatchingField(string categoryId, string? matchingField)
+        => _categories.TryGetValue(categoryId ?? "", out var category) && !string.IsNullOrWhiteSpace(category.MatchingField)
+            ? category.MatchingField : matchingField;
+
+    public bool Includes(string categoryId, string? matchingField, bool includeAudio, IReadOnlySet<string>? audioFields,
+        bool audioOnly = false)
     {
         _categories.TryGetValue(categoryId ?? "", out var category);
-        var field = category?.MatchingField ?? matchingField;
+        var field = GetMatchingField(categoryId, matchingField);
+        var isAudio = category?.Type == "CATEGORY_TYPE_AUDIO" || HoYoPlayApiService.IsAudioManifest(field);
+        if (audioOnly && !isAudio) return false;
         if (field != null && _removedCategories.Contains(field)) return false;
         if (category?.Scenarios is { Count: > 0 } scenarios && !scenarios.Contains(_scenario)) return false;
-        return IncludesLanguage(field, includeAudio, audioFields, category?.Type == "CATEGORY_TYPE_AUDIO");
+        return IncludesLanguage(field, includeAudio, audioFields, isAudio);
     }
 
     public static bool IncludesLanguage(string? field, bool includeAudio, IReadOnlySet<string>? audioFields,

@@ -168,6 +168,17 @@ public sealed class GameAuthTicketService
         get { lock (_gate) return _current; }
     }
 
+    public static bool SupportsGame(GameBizParts biz) => biz.Server == "cn" && GetTicketGameBiz(biz.Game) != null;
+
+    private static string? GetTicketGameBiz(string game) => game switch
+    {
+        "genshin" => "hk4e_cn",
+        "starrail" => "hkrpg_cn",
+        "zzz" => "nap_cn",
+        "honkai3" => "bh3_cn",
+        _ => null,
+    };
+
     public async Task<GameAuthTicket> CreateAsync(
         GameBizParts biz,
         GameAuthCredential credential,
@@ -175,18 +186,11 @@ public sealed class GameAuthTicketService
     {
         if (!string.Equals(biz.Server, "cn", StringComparison.OrdinalIgnoreCase))
             throw new NotSupportedException("游戏登录票据目前仅开放米游社国服官方流程。");
+        string gameBiz = GetTicketGameBiz(biz.Game) ?? throw new NotSupportedException($"游戏登录票据不支持 {biz.Game}。");
         if (string.IsNullOrWhiteSpace(credential.Stoken) || string.IsNullOrWhiteSpace(credential.Mid))
             throw new CommunityCredentialExpiredException(-100, "游戏登录凭据不完整。");
 
         long aid = credential.Aid ?? await VerifyAsync(credential, cancellationToken).ConfigureAwait(false);
-        string gameBiz = biz.Game switch
-        {
-            "genshin" => "hk4e_cn",
-            "starrail" => "hkrpg_cn",
-            "zzz" => "nap_cn",
-            "honkai3" => "bh3_cn",
-            _ => throw new NotSupportedException($"游戏登录票据不支持 {biz.Game}。"),
-        };
         var body = new JObject { ["game_biz"] = gameBiz, ["stoken"] = credential.Stoken, ["uid"] = aid, ["mid"] = credential.Mid };
         using var request = new HttpRequestMessage(HttpMethod.Post, "https://passport-api.mihoyo.com/account/ma-cn-verifier/app/createAuthTicketByGameBiz")
         {

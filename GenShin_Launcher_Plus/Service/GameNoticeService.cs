@@ -12,6 +12,11 @@ public static class GameNoticeService
     public static GameNoticeLaunchInfo? CreateLaunchInfo(GameBiz biz, string? uid = null, string? language = null)
     {
         if (!biz.IsKnown()) return null;
+        if (biz.Game == "petitplanet")
+        {
+            var news = biz.IsChinaServer() ? "https://www.miyoushe.com/planet/" : "https://planet.hoyoverse.com/en-us/news";
+            return new GameNoticeLaunchInfo(biz.Value, news, string.Empty);
+        }
         var appBiz = biz.Game switch
         {
             "genshin" => "hk4e",

@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
@@ -140,7 +141,10 @@ public static class GameStateService
     /// Detect the current state of a game
     /// </summary>
     public static Task<GameStateInfo> DetectGameStateAsync(DataModel data, string gameBiz, CancellationToken ct = default)
-        => DetectGameStateAsync(gameBiz, data.GetExactGamePath(gameBiz), ct);
+        => DetectGameStateAsync(gameBiz, data.GetExactGamePath(gameBiz), GetPredownloadAudioSelection(data, gameBiz), ct);
+
+    internal static IReadOnlyCollection<string>? GetPredownloadAudioSelection(DataModel data, string gameBiz)
+        => data.HasSelectedAudioLanguages(gameBiz) ? data.GetSelectedAudioLanguages(gameBiz) : null;
 
     /// <summary>Local status is available before any network requests, even on first launch.</summary>
     internal static GameStateInfo DetectLocalGameState(string gameBiz, string? installPath)
@@ -170,7 +174,11 @@ public static class GameStateService
     }
 
     /// <summary>Enrich a fixed game/path snapshot without reading mutable launcher settings.</summary>
-    public static async Task<GameStateInfo> DetectGameStateAsync(string gameBiz, string? installPath, CancellationToken ct = default)
+    public static Task<GameStateInfo> DetectGameStateAsync(string gameBiz, string? installPath, CancellationToken ct = default)
+        => DetectGameStateAsync(gameBiz, installPath, null, ct);
+
+    internal static async Task<GameStateInfo> DetectGameStateAsync(string gameBiz, string? installPath,
+        IReadOnlyCollection<string>? selectedAudioLanguages, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         var info = DetectLocalGameState(gameBiz, installPath);
@@ -197,6 +205,8 @@ public static class GameStateService
         var (latestVer, predownloadVer) = await release.ConfigureAwait(false);
         info.LatestVersion = latestVer;
         info.PreDownloadVersion = predownloadVer;
+        if (info.PreDownloadVersion != null && selectedAudioLanguages == null)
+            selectedAudioLanguages = VoicePackageRecords.ReadInstalledLanguages(info.InstallPath, gameBiz);
 
         if (info.LocalVersion != null && info.LatestVersion != null)
         {
@@ -207,7 +217,8 @@ public static class GameStateService
             }
             else if (info.PreDownloadVersion != null)
             {
-                info.State = HasPredownloadForHome(info.InstallPath, info.LocalVersion?.ToString(), info.PreDownloadVersion, gameBiz, ct)
+                info.State = HasPredownloadForHome(info.InstallPath, info.LocalVersion?.ToString(), info.PreDownloadVersion,
+                    gameBiz, selectedAudioLanguages, ct)
                     ? GameState.Ready
                     : GameState.PreDownloadAvailable;
             }
@@ -218,7 +229,8 @@ public static class GameStateService
         }
         else if (info.PreDownloadVersion != null)
         {
-            info.State = HasPredownloadForHome(info.InstallPath, info.LocalVersion?.ToString(), info.PreDownloadVersion, gameBiz, ct)
+            info.State = HasPredownloadForHome(info.InstallPath, info.LocalVersion?.ToString(), info.PreDownloadVersion,
+                gameBiz, selectedAudioLanguages, ct)
                 ? GameState.Ready
                 : GameState.PreDownloadAvailable;
         }
@@ -231,11 +243,11 @@ public static class GameStateService
         return info;
     }
 
-    private static bool HasPredownloadForHome(string installPath, string? localVersion, string predownloadVersion,
-        string gameBiz, CancellationToken ct)
+    internal static bool HasPredownloadForHome(string installPath, string? localVersion, string predownloadVersion,
+        string gameBiz, IReadOnlyCollection<string>? selectedAudioLanguages, CancellationToken ct)
     {
         if (PredownloadMarkerService.TryRead(installPath) is not { } marker)
-            return IsPreDownloadFinished(installPath, localVersion, predownloadVersion, gameBiz);
+            return HasLegacyPredownloadTag(installPath, localVersion, predownloadVersion, selectedAudioLanguages);
         if (marker.Schema != 1 || !string.Equals(marker.GameBiz, gameBiz, StringComparison.OrdinalIgnoreCase)
             || !string.Equals(marker.TargetVersion, predownloadVersion, StringComparison.OrdinalIgnoreCase)
             || (localVersion != null && !string.Equals(marker.LocalVersion, localVersion, StringComparison.OrdinalIgnoreCase))
@@ -243,7 +255,8 @@ public static class GameStateService
                 GameInstallCoordinator.NormalizePath(installPath), StringComparison.OrdinalIgnoreCase))
             return false;
 
-        if (PredownloadMarkerService.NeedsSophonCacheMigration(marker)) return false;
+        if (PredownloadMarkerService.NeedsSophonCacheMigration(marker) ||
+            !CoversSelectedAudio(marker.Languages, selectedAudioLanguages)) return false;
         // The install worker revalidates checksums before reusing these files.
         return marker.Entries.Count > 0 && marker.Entries.All(entry =>
         {
@@ -267,29 +280,45 @@ public static class GameStateService
                     installPath, gameBiz, localVersion, preDownloadVersion, null)
                     .GetAwaiter().GetResult();
             }
-            var configPath = Path.Combine(installPath, "config.ini");
-            if (!File.Exists(configPath))
-                return false;
-
-            var content = File.ReadAllText(configPath);
-            var match = Regex.Match(content, @"(?m)^\s*predownload\s*=\s*(.+?)\s*$");
-            if (!match.Success)
-                return false;
-
-            var parts = match.Groups[1].Value.Split(',');
-            if (parts.Length < 2)
-                return false;
-
-            var markedLocal = parts[0].Trim();
-            var markedPre = parts[1].Trim();
-            return string.Equals(markedPre, preDownloadVersion, StringComparison.OrdinalIgnoreCase)
-                && (string.IsNullOrWhiteSpace(localVersion) || string.Equals(markedLocal, localVersion, StringComparison.OrdinalIgnoreCase));
+            return HasLegacyPredownloadTag(installPath, localVersion, preDownloadVersion, null);
         }
         catch (Exception ex)
         {
             Logger.Warn($"IsPreDownloadFinished failed: {ex.Message}", "GameState");
             return false;
         }
+    }
+    private static bool HasLegacyPredownloadTag(string installPath, string? localVersion, string targetVersion,
+        IReadOnlyCollection<string>? selectedAudioLanguages)
+    {
+        try
+        {
+            var configPath = Path.Combine(installPath, "config.ini");
+            if (!File.Exists(configPath)) return false;
+
+            var match = Regex.Match(File.ReadAllText(configPath), @"(?mi)^\s*predownload\s*=[ \t]*([^\r\n]+)");
+            if (!match.Success) return false;
+
+            var parts = match.Groups[1].Value.Split(',');
+            return parts.Length >= 2
+                && string.Equals(parts[1].Trim(), targetVersion, StringComparison.OrdinalIgnoreCase)
+                && (string.IsNullOrWhiteSpace(localVersion) || string.Equals(parts[0].Trim(), localVersion, StringComparison.OrdinalIgnoreCase))
+                && CoversSelectedAudio(parts.Skip(2).SelectMany(value => value.Split('|', ';')), selectedAudioLanguages);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Logger.Debug($"无法读取预下载标记：{ex.Message}", "GameState");
+            return false;
+        }
+    }
+
+    private static bool CoversSelectedAudio(IEnumerable<string>? available, IReadOnlyCollection<string>? selected)
+    {
+        if (selected is not { Count: > 0 }) return true;
+
+        var cached = (available ?? []).OfType<string>().Select(VoicePackageRecords.NormalizeField)
+            .OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return cached.IsSupersetOf(selected.OfType<string>().Select(VoicePackageRecords.NormalizeField).OfType<string>());
     }
 }
 

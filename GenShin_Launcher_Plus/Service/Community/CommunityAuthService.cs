@@ -286,14 +286,18 @@ public sealed class CommunityAuthService
         CancellationToken cancellationToken = default)
     {
         if (account is null) throw new ArgumentNullException(nameof(account));
-        string gameBiz = BuildGameBiz(launcherGame, account.Region);
+        var game = new GameBizParts(launcherGame).Game.ToLowerInvariant();
+        string gameBiz = BuildGameBiz(game, account.Region);
         string cookie = GetCookie(account.Id);
-        string endpoint = $"https://{GetGameRoleHost(account.Region)}/binding/api/" +
-            (account.Region == CommunityRegion.China ? "getUserGameRolesByCookie" : "getUserGameRolesByCookieToken") +
+        bool zenlessPassport = game == "zzz" && account.Region == CommunityRegion.China &&
+            (ReadCookie(cookie, "cookie_token_v2") != null || ReadCookie(cookie, "cookie_token") != null);
+        string host = zenlessPassport ? "passport-api.mihoyo.com" : GetGameRoleHost(account.Region);
+        string endpoint = $"https://{host}/binding/api/" +
+            (account.Region == CommunityRegion.Global || zenlessPassport ? "getUserGameRolesByCookieToken" : "getUserGameRolesByCookie") +
             $"?game_biz={Uri.EscapeDataString(gameBiz)}";
         JObject response = await SendJsonAsync(new Uri(endpoint), cookie, account.Region, cancellationToken).ConfigureAwait(false);
-        var list = response["list"] ?? response["roles"] ?? response["data"]?["list"];
-        if (list is not JArray roles) return Array.Empty<CommunityRole>();
+        var roles = response["list"] as JArray ?? response["roles"] as JArray ?? (response["data"] as JObject)?["list"] as JArray;
+        if (roles == null) return Array.Empty<CommunityRole>();
         return roles.OfType<JObject>().Select(x => new CommunityRole(
             account.Id,
             Text(x["game_biz"] ?? x["gamebiz"]) is { Length: > 0 } actualBiz ? actualBiz : gameBiz,
@@ -303,7 +307,7 @@ public sealed class CommunityAuthService
             Int(x["level"]),
             Text(x["region_name"] ?? x["regionName"]),
             TextOrNull(x["head_icon"] ?? x["avatar_url"])))
-            .Where(x => !string.IsNullOrWhiteSpace(x.Uid) && string.Equals(x.Game.Game, launcherGame, StringComparison.OrdinalIgnoreCase))
+            .Where(x => !string.IsNullOrWhiteSpace(x.Uid) && string.Equals(x.Game.Game, game, StringComparison.OrdinalIgnoreCase))
             .ToList();
     }
 
@@ -473,6 +477,18 @@ public sealed class CommunityAuthService
     private static void ApplyGameRecordHeaders(HttpRequestMessage request, Uri uri)
     {
         string path = uri.AbsolutePath;
+        if (path == "/binding/api/getUserGameRolesByCookieToken")
+        {
+            if (uri.Host == "passport-api.mihoyo.com" && uri.Query == "?game_biz=nap_cn")
+                request.Headers.Referrer = new Uri("https://act.mihoyo.com/");
+            else if (uri.Host == "api-account-os.hoyolab.com" && uri.Query == "?game_biz=nap_global")
+            {
+                request.Headers.Referrer = new Uri("https://act.hoyolab.com/");
+                request.Headers.TryAddWithoutValidation("X-Requested-With", "com.mihoyo.hoyolab");
+            }
+            return;
+        }
+
         bool isGlobal = uri.Host == CommunityEndpointCatalog.GlobalRecordHost;
         bool isChina = uri.Host == CommunityEndpointCatalog.ChinaRecordHost;
         bool isGenshinLedger = (uri.Host is "hk4e-api.mihoyo.com" or CommunityEndpointCatalog.GlobalGenshinLedgerHost)

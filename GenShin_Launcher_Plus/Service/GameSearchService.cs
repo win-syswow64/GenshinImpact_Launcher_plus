@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using Microsoft.Win32;
 using GenShin_Launcher_Plus.Models;
+using GenShin_Launcher_Plus.Models.HoYoPlay;
 
 namespace GenShin_Launcher_Plus.Service
 {
@@ -14,13 +15,6 @@ namespace GenShin_Launcher_Plus.Service
     public static class GameSearchService
     {
         public sealed record GameSearchResult(string Path, string Server);
-
-        // Map our IDs to HoYoPlay internal biz codes
-        private static string? ToHypGame(string gameId) => gameId switch
-        {
-            "genshin" => "hk4e", "starrail" => "hkrpg",
-            "zzz" => "nap", "honkai3" => "bh3", _ => null,
-        };
 
         // English folder names used by the launcher under games/
         private static string? ToFolderHint(string gameId) => gameId switch
@@ -85,14 +79,14 @@ namespace GenShin_Launcher_Plus.Service
         {
             try
             {
-                string? hyp = ToHypGame(gameId);
-                if (hyp == null) return null;
                 // Honkai 3 uses one global HYP client with four regional
                 // launcher IDs; do not invent bh3_jp/bh3_kr registry keys.
                 var hypServer = gameId == "honkai3" && (server is "os" or "jp" or "kr" or "asia")
                     ? "global"
                     : server;
-                string biz = $"{hyp}_{hypServer}";
+                string appBiz = $"{gameId}_{hypServer}";
+                if (!HoYoPlayGameMap.IsKnown(appBiz)) return null;
+                string biz = HoYoPlayGameMap.ToHoYoPlayBiz(appBiz);
                 string key = hypServer is "cn" or "bilibili"
                     ? $@"HKEY_CURRENT_USER\Software\miHoYo\HYP\1_1\{biz}"
                     : $@"HKEY_CURRENT_USER\Software\Cognosphere\HYP\1_0\{biz}";
@@ -112,19 +106,20 @@ namespace GenShin_Launcher_Plus.Service
             {
                 var launcherDirs = FindLauncherDirectories();
                 string exeName = server is "cn" or "bilibili" ? profile.CnExeName : profile.GlobalExeName;
-                string? hint = ToFolderHint(profile.Id);
+                string? directoryName = profile.GetInstallDirectory(new GameBiz($"{profile.Id}_{server}"));
+                if (directoryName == null && ToFolderHint(profile.Id) is { } hint)
+                    directoryName = $"{hint} Game";
 
                 foreach (var launcherDir in launcherDirs)
                 {
                     string gamesDir = Path.Combine(launcherDir, "games");
                     if (!Directory.Exists(gamesDir)) continue;
 
-                    // Try exact folder hint match: "{hint} Game"
-                    if (hint != null)
+                    if (directoryName != null)
                     {
-                        string candidate = Path.Combine(gamesDir, $"{hint} Game");
-                    if (HasGameExecutable(candidate, exeName))
-                        results.Add(candidate);
+                        string candidate = Path.Combine(gamesDir, directoryName);
+                        if (HasGameExecutable(candidate, exeName))
+                            results.Add(candidate);
                     }
 
                     // Keep scanning after a same-name client from a different
@@ -154,7 +149,7 @@ namespace GenShin_Launcher_Plus.Service
                 @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall",
             };
             // Game biz prefixes to match
-            string[] prefixes = { "hk4e_", "hkrpg_", "nap_", "bh3_", "HYP_" };
+            string[] prefixes = { "hk4e_", "hkrpg_", "nap_", "bh3_", "hyg_", "HYP_" };
 
             foreach (string root in roots)
             {
@@ -225,7 +220,7 @@ namespace GenShin_Launcher_Plus.Service
                 profile.DisplayName,
                 profile.Id,
                 Path.GetFileNameWithoutExtension(exe),
-                $"{ToFolderHint(profile.Id)} Game",
+                profile.GetInstallDirectory(new GameBiz($"{profile.Id}_{server}")) ?? $"{ToFolderHint(profile.Id)} Game",
                 $"{profile.DisplayName} ({server})",
                 $"{ToFolderHint(profile.Id)} ({server})",
             };

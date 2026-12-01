@@ -25,7 +25,6 @@ public sealed class AuthPageViewModel : ObservableObject
     private readonly CommunityAuthService _communityAuth;
     private readonly GameAuthCredentialStore _credentialStore;
     private readonly GameAuthTicketService _ticketService;
-    private readonly Func<GameBiz> _activeBiz;
     private CommunityRegion _selectedRegion;
     private GameProfile? _selectedGame;
     private IReadOnlyList<CommunityAccount> _accounts = Array.Empty<CommunityAccount>();
@@ -43,19 +42,18 @@ public sealed class AuthPageViewModel : ObservableObject
         _communityAuth = communityAuth ?? throw new ArgumentNullException(nameof(communityAuth));
         _credentialStore = credentialStore ?? throw new ArgumentNullException(nameof(credentialStore));
         _ticketService = ticketService ?? throw new ArgumentNullException(nameof(ticketService));
-        _activeBiz = activeBiz ?? throw new ArgumentNullException(nameof(activeBiz));
+        ArgumentNullException.ThrowIfNull(activeBiz);
 
         Regions = new[]
         {
             new AuthRegionOption(CommunityRegion.China, "国服 / 米游社"),
             new AuthRegionOption(CommunityRegion.Global, "国际服 / HoYoLAB"),
         };
-        Games = GameProfiles.All.ToList();
+        Games = GameProfiles.All.Where(game => GameAuthTicketService.SupportsGame(new GameBizParts($"{game.Id}_cn"))).ToList();
 
-        var active = _activeBiz();
+        var active = activeBiz();
         _selectedRegion = active.IsGlobalServer() ? CommunityRegion.Global : CommunityRegion.China;
-        _selectedGame = Games.FirstOrDefault(x => string.Equals(x.Id, active.Game, StringComparison.OrdinalIgnoreCase))
-            ?? Games.FirstOrDefault();
+        _selectedGame = Games.FirstOrDefault(x => string.Equals(x.Id, active.Game, StringComparison.OrdinalIgnoreCase));
 
         RemoveAccountCommand = new RelayCommand<CommunityAccount>(RemoveAccount);
         RefreshAccountsCommand = new RelayCommand(RefreshAccounts);
@@ -237,9 +235,12 @@ public sealed class AuthPageViewModel : ObservableObject
 
                         try
                         {
-                            string gameId = SelectedGame?.Id ?? _activeBiz().Game;
-                            await _ticketService.CreateAsync(new GameBizParts($"{gameId}_cn"), credential, cancellationToken).ConfigureAwait(true);
-                            successes.Add("stoken 已加密保存并验证成功");
+                            if (SelectedGame is { } game)
+                            {
+                                await _ticketService.CreateAsync(new GameBizParts($"{game.Id}_cn"), credential, cancellationToken).ConfigureAwait(true);
+                                successes.Add("stoken 已加密保存并验证成功");
+                            }
+                            else successes.Add("stoken 已加密保存");
                         }
                         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
                         {

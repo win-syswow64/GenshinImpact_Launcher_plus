@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Linq;
 using CommunityToolkit.Mvvm.Input;
 using GenShin_Launcher_Plus.Service;
 using GenShin_Launcher_Plus.ViewModels;
@@ -10,7 +11,9 @@ public partial class NoticesPage : UserControl
 {
     private NoticesPageViewModel ViewModel => (NoticesPageViewModel)DataContext;
 
-    public NoticesPage()
+    public NoticesPage() : this(null) { }
+
+    public NoticesPage(string? category)
     {
         InitializeComponent();
         DataContext = new NoticesPageViewModel(
@@ -23,6 +26,8 @@ public partial class NoticesPage : UserControl
                 App.Current.ThisMainWindow.ViewModel.RefreshGameSelector(reloadBackground: false);
             },
             openArticle: link => GameNoticeService.ShowArticle(App.Current.ThisMainWindow, link));
+        if (category != null && ViewModel.Categories.FirstOrDefault(item => item.Value == category) is { } selected)
+            ViewModel.SelectedCategory = selected;
         ViewModel.BackCommand = new RelayCommand(() => App.Current.ThisMainWindow.NavigateBack());
         Loaded += async (_, _) => await ViewModel.RefreshAsync();
         Unloaded += (_, _) => ViewModel.Cancel();

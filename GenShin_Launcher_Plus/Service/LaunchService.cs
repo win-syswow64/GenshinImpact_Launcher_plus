@@ -93,18 +93,19 @@ namespace GenShin_Launcher_Plus.Service
 
         private async Task<string?> GetLoginTicketAsync(GameBiz biz, CancellationToken ct)
         {
-            if (_gameAuthTicketService is null) return null;
+            var authBiz = new GameBizParts(biz.Value);
+            if (_gameAuthTicketService is null || !GameAuthTicketService.SupportsGame(authBiz)) return null;
 
             DateTimeOffset now = DateTimeOffset.UtcNow;
             string? current = _gameAuthTicketService.TryGetLaunchArgument(biz.Value, now);
             if (current is not null) return current;
 
-            if (!biz.IsChinaServer() || _gameAuthCredentialStore?.TryGet(out var credential) != true)
+            if (_gameAuthCredentialStore?.TryGet(out var credential) != true)
                 return null;
 
             try
             {
-                await _gameAuthTicketService.CreateAsync(new GameBizParts(biz.Value), credential, ct).ConfigureAwait(false);
+                await _gameAuthTicketService.CreateAsync(authBiz, credential, ct).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (!ct.IsCancellationRequested)
             {

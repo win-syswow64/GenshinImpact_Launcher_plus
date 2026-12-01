@@ -30,6 +30,7 @@ namespace GenShin_Launcher_Plus.ViewModels
         private readonly GameUninstallService _uninstallService;
         private readonly Func<MainWindow, MainWindowViewModel, IMainWindowService> _mainServiceFactory;
         private readonly ILauncherNavigationService _navigationService;
+        private GameBiz _navigationGameBiz;
         private readonly IRegistryService _registryService;
         private readonly IUserDataService _userDataService;
         private readonly Service.Library.PlayTimeService _playTimeService;
@@ -56,6 +57,7 @@ namespace GenShin_Launcher_Plus.ViewModels
             _uninstallService = uninstallService ?? new GameUninstallService(session);
             _mainServiceFactory = mainServiceFactory;
             _navigationService = navigationService;
+            _navigationGameBiz = session.Data.ActiveBiz;
             _registryService = registryService ?? new RegistryService();
             _userDataService = userDataService ?? new UserDataService();
             _playTimeService = playTimeService ?? new Service.Library.PlayTimeService();
@@ -177,6 +179,12 @@ namespace GenShin_Launcher_Plus.ViewModels
             ApplySelectedGameAccountCommand = new RelayCommand(() =>
             {
                 if (CanApplySelectedAccount) ApplyAccount(_accountOptions[SelectedAccountIndex]);
+            });
+            SwitchGameAccountCommand = new RelayCommand<UserListModel>(account =>
+            {
+                if (account == null) return;
+                var target = QuickSwitchAccounts.FirstOrDefault(x => x.UserName == account.UserName && x.GameBiz == account.GameBiz);
+                if (target != null) ApplyAccount(target);
             });
             languages.PropertyChanged += (_, _) =>
             {
@@ -598,10 +606,10 @@ namespace GenShin_Launcher_Plus.ViewModels
         // === Refresh game state ===
         private System.Threading.CancellationTokenSource? _gameStateCts;
 
-        public Task RefreshGameStateAsync() => RefreshGameStateAsync(GameStateService.DetectGameStateAsync);
+        public Task RefreshGameStateAsync() => RefreshGameStateAsync(null);
 
         internal async Task RefreshGameStateAsync(
-            Func<string, string?, System.Threading.CancellationToken, Task<GameStateInfo>> detect)
+            Func<string, string?, System.Threading.CancellationToken, Task<GameStateInfo>>? detect)
         {
             _gameStateCts?.Cancel();
             var refresh = new System.Threading.CancellationTokenSource();
@@ -614,6 +622,7 @@ namespace GenShin_Launcher_Plus.ViewModels
                 var gameBiz = _session.Data.ActiveGameBiz;
                 // Snapshot INI settings on the UI thread; startup discovery can update them while we await metadata.
                 var installPath = _session.Data.GetExactGamePath(gameBiz);
+                var audioLanguages = GameStateService.GetPredownloadAudioSelection(_session.Data, gameBiz);
                 var local = GameStateService.DetectLocalGameState(gameBiz, installPath);
                 var previous = CurrentGameState;
                 if (previous == null || previous.GameBiz != gameBiz || previous.InstallPath != local.InstallPath
@@ -621,9 +630,9 @@ namespace GenShin_Launcher_Plus.ViewModels
                     CurrentGameState = local;
                 if (local.IsInstalled)
                     _ = HoYoPlayApiService.GetDXConfigForLaunchAsync(gameBiz, System.Threading.CancellationToken.None);
-                var state = await Task.Run(
-                    async () => await detect(gameBiz, installPath, token).ConfigureAwait(false),
-                    token);
+                var state = await Task.Run(() => detect == null
+                    ? GameStateService.DetectGameStateAsync(gameBiz, installPath, audioLanguages, token)
+                    : detect(gameBiz, installPath, token), token);
                 token.ThrowIfCancellationRequested();
                 if (!ReferenceEquals(_gameStateCts, refresh)) return;
                 GameStateErrorText = string.Empty;
@@ -683,7 +692,11 @@ namespace GenShin_Launcher_Plus.ViewModels
             private set
             {
                 if (SetProperty(ref _accountOptions, value))
+                {
                     OnPropertyChanged(nameof(SelectedAccountIndex));
+                    OnPropertyChanged(nameof(QuickSwitchAccounts));
+                    OnPropertyChanged(nameof(HasSwitchableAccounts));
+                }
             }
         }
 
@@ -715,6 +728,10 @@ namespace GenShin_Launcher_Plus.ViewModels
         private string? _pendingAccountName;
         private bool _refreshingAccountOptions;
         public ICommand ApplySelectedGameAccountCommand { get; }
+        public ICommand SwitchGameAccountCommand { get; }
+        public IEnumerable<UserListModel> QuickSwitchAccounts =>
+            _accountOptions.Where(account => !account.IsCurrent && !string.IsNullOrWhiteSpace(account.UserName));
+        public bool HasSwitchableAccounts => QuickSwitchAccounts.Any();
         public bool CanApplySelectedAccount => SelectedAccountIndex >= 0 && SelectedAccountIndex < _accountOptions.Count &&
             !_accountOptions[SelectedAccountIndex].IsCurrent && !string.IsNullOrWhiteSpace(_accountOptions[SelectedAccountIndex].UserName);
 
@@ -723,7 +740,7 @@ namespace GenShin_Launcher_Plus.ViewModels
         {
             try
             {
-                RefreshAccountOptions(RegistryService.GetCurrentAccount(_session.Data.ActiveBiz), _userDataService.ReadUserList());
+                RefreshAccountOptions(ReadActiveRegistryAccount(), _userDataService.ReadUserList());
             }
             catch (Exception ex)
             {
@@ -736,19 +753,31 @@ namespace GenShin_Launcher_Plus.ViewModels
 
         public void RefreshAccountOptionsPreservingSelection()
         {
-            try { RefreshAccountOptions(RegistryService.GetCurrentAccount(_session.Data.ActiveBiz), _userDataService.ReadUserList(), true); }
+            try { RefreshAccountOptions(ReadActiveRegistryAccount(), _userDataService.ReadUserList(), true); }
             catch (Exception ex) { Logger.Warn($"Reading the account list failed: {ex.Message}", "Account"); }
+        }
+
+        private UserListModel? ReadActiveRegistryAccount()
+        {
+            var biz = _session.Data.ActiveBiz;
+            return RegistryService.GetCurrentAccount(biz, _session.Data.GetExactGamePath(biz.Value));
         }
 
         internal void RefreshAccountOptions(UserListModel? current, List<UserListModel> saved, bool preserveSelection = false)
         {
-            string? previous = preserveSelection && _accountOptions.FirstOrDefault(x => x.IsCurrent)?.Uid == current?.Uid ? _pendingAccountName : null;
+            var previousCurrent = _accountOptions.FirstOrDefault(x => x.IsCurrent);
+            bool sameLogin = current?.LoginFingerprint is { } fingerprint
+                ? fingerprint == previousCurrent?.LoginFingerprint
+                : current?.Uid == previousCurrent?.Uid;
+            string? previous = preserveSelection && sameLogin ? _pendingAccountName : null;
             _pendingAccountName = null;
             var options = saved.Where(x => string.Equals(x.GameBiz, _session.Data.ActiveGameBiz, StringComparison.OrdinalIgnoreCase)).ToList();
             foreach (var account in options) account.IsCurrent = false;
             if (current != null && string.Equals(current.GameBiz, _session.Data.ActiveGameBiz, StringComparison.OrdinalIgnoreCase))
             {
-                var match = string.IsNullOrWhiteSpace(current.Uid) ? null : options.FirstOrDefault(x => x.Uid == current.Uid);
+                var match = current.LoginFingerprint is { } login
+                    ? options.FirstOrDefault(x => x.LoginFingerprint == login)
+                    : options.FirstOrDefault(x => !string.IsNullOrWhiteSpace(current.Uid) && x.Uid == current.Uid);
                 if (match != null) { match.IsCurrent = true; options.Remove(match); options.Insert(0, match); }
                 else { current.IsCurrent = true; options.Insert(0, current); }
             }
@@ -788,6 +817,7 @@ namespace GenShin_Launcher_Plus.ViewModels
                 }
                 _registryService.SetToRegistry(account.UserName);
                 _session.Data.SwitchUser = account.UserName;
+                _session.Data.SaveDataToFile();
                 if (App.Current is { } app)
                 {
                     app.NoticeOverAllBase.SwitchUser = $"{languages.UserNameLab} : {account.DisplayName}";
@@ -1173,16 +1203,11 @@ namespace GenShin_Launcher_Plus.ViewModels
             _session.AccountOverlay!.SwitchPort = SwitchPort;
             if (CurrentPage is SettingPage settingPage)
                 settingPage.RefreshForActiveGame();
-            if (CurrentPage is LibraryPage library)
-                _navigationService.OpenFeature(library.SelectedTab switch { 1 => "time", 2 => "cloud", _ => "gacha" });
-            if (CurrentPage is FeatureHubPage featureHub)
-                _navigationService.NavigateFeatures(featureHub.Area);
-            if (CurrentPage is CommunityRecordsPage)
-                _navigationService.NavigateFeatures("records");
-            if (CurrentPage is BeyondPage)
+            var activeBiz = _session.Data.ActiveBiz;
+            if (_navigationGameBiz != activeBiz)
             {
-                if (CanShowBeyond) _navigationService.OpenFeature("beyond");
-                else _navigationService.NavigateHome();
+                _navigationGameBiz = activeBiz;
+                _navigationService.RefreshGameContext(activeBiz);
             }
             if (reloadBackground)
                 _ = ReloadBackgroundAsync();
@@ -1252,7 +1277,7 @@ namespace GenShin_Launcher_Plus.ViewModels
         private void OpenGameNotice()
         {
             var biz = _session.Data.ActiveBiz;
-            var uid = RegistryService.GetCurrentUid(biz);
+            var uid = RegistryService.GetCurrentUid(biz, _session.Data.GetExactGamePath(biz.Value));
             GameNoticeService.Show(_main, biz, uid);
         }
 

@@ -10,12 +10,16 @@ public partial class TimePlusPage : UserControl
 {
     private TimePlusViewModel ViewModel => (TimePlusViewModel)DataContext;
 
-    public TimePlusPage()
+    public TimePlusPage() : this(null) { }
+
+    public TimePlusPage(string? initialGame)
     {
         InitializeComponent();
         DataContext = new TimePlusViewModel(
             () => App.Current.DataModel.ActiveBiz,
             App.Current.Services.GetRequiredService<PlayTimeService>());
+        if (initialGame != null)
+            ViewModel.SelectGame(initialGame);
         ViewModel.BackCommand = new RelayCommand(() => App.Current.ThisMainWindow.NavigateBack());
         Loaded += async (_, _) => await ViewModel.LoadAsync();
         Unloaded += (_, _) => ViewModel.Cancel();

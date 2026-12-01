@@ -316,7 +316,8 @@ public static partial class HoYoPlayApiService
             if (string.IsNullOrWhiteSpace(launcherId) || string.IsNullOrWhiteSpace(gameId))
                 return new GameLauncherContent();
 
-            var url = $"{baseUrl}getGameContent?launcher_id={launcherId}&language=zh-cn&game_id={gameId}";
+            var language = HoYoPlayGameMap.ToAppBiz(contentGameBiz) == GameBiz.petitplanet_global ? "en-us" : "zh-cn";
+            var url = $"{baseUrl}getGameContent?launcher_id={launcherId}&language={language}&game_id={gameId}";
             Logger.Debug($"Fetching official game content: {url}", "HoYoPlay");
             var json = await GetStringAsync(url, ContentRequestTimeout, CancellationToken.None).ConfigureAwait(false);
             var result = ParseGameLauncherContent(json);
@@ -604,13 +605,13 @@ public static partial class HoYoPlayApiService
         }
 
         var manifests = sophonBuild.Manifests
-            .Where(manifest => !audioOnly || IsAudioManifest(manifest.MatchingField))
-            .Where(manifest => selection?.Includes(manifest.CategoryId, manifest.MatchingField, includeAudioManifests, audioManifestFields)
-                ?? SophonResourceSelection.IncludesLanguage(manifest.MatchingField, includeAudioManifests, audioManifestFields)).ToList();
+            .Where(manifest => selection?.Includes(manifest.CategoryId, manifest.MatchingField, includeAudioManifests,
+                audioManifestFields, audioOnly) ?? ((!audioOnly || IsAudioManifest(manifest.MatchingField)) &&
+                SophonResourceSelection.IncludesLanguage(manifest.MatchingField, includeAudioManifests, audioManifestFields))).ToList();
         int manifestIndex = 0;
         foreach (var manifest in manifests)
         {
-            var mf = manifest.MatchingField;
+            var mf = selection?.GetMatchingField(manifest.CategoryId, manifest.MatchingField) ?? manifest.MatchingField;
             manifestIndex++;
             statusCallback?.Invoke($"正在解析资源清单（{manifestIndex}/{manifests.Count}）…");
             Logger.Debug($"Processing manifest {manifestIndex}/{manifests.Count}: {mf} (files={manifest.Stats?.FileCount}, chunks={manifest.Stats?.ChunkCount})", "Sophon");
@@ -620,7 +621,9 @@ public static partial class HoYoPlayApiService
                 throw new IOException($"无法读取资源清单：{mf}，请重试。");
 
             Dictionary<string, SophonChunkFile> localFiles = new(StringComparer.OrdinalIgnoreCase);
-            if (localBuild?.Manifests?.FirstOrDefault(x => x.MatchingField == mf) is SophonManifestInfo localManifest)
+            if (localBuild?.Manifests?.FirstOrDefault(x => string.Equals(
+                selection?.GetMatchingField(x.CategoryId, x.MatchingField) ?? x.MatchingField,
+                mf, StringComparison.OrdinalIgnoreCase)) is SophonManifestInfo localManifest)
             {
                 var localChunkManifest = await DownloadChunkManifestAsync(localManifest.ManifestDownload, localManifest.Manifest, ct);
                 if (localChunkManifest != null)
