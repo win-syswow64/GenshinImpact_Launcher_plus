@@ -24,6 +24,7 @@ public enum UpdatePhase
     Applied,
     RollingBack,
     Failed,
+    Canceled,
 }
 
 /// <summary>
@@ -41,7 +42,10 @@ public sealed class LauncherReleaseInfo
     public Dictionary<string, LauncherReleaseDetail> Releases { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
     public bool TryGet(Architecture architecture, LauncherInstallType installType, out LauncherReleaseDetail? detail)
-        => Releases.TryGetValue(BuildKey(architecture, installType), out detail);
+    {
+        detail = null;
+        return Releases is not null && Releases.TryGetValue(BuildKey(architecture, installType), out detail);
+    }
 
     public static string BuildKey(Architecture architecture, LauncherInstallType installType)
         => $"{architecture}-{installType}".ToLowerInvariant();
@@ -182,7 +186,8 @@ public sealed record UpdateCheckResult(
 {
     /// <summary>A channel without a manifest can still self-update through its package;
     /// a release can explicitly opt out with <c>disable_auto_update</c>.</summary>
-    public bool CanSelfUpdate => Available && Detail?.DisableAutoUpdate != true;
+    public bool CanSelfUpdate => Available && Detail?.DisableAutoUpdate != true
+        && (!string.IsNullOrWhiteSpace(Detail?.ManifestUrl) || !string.IsNullOrWhiteSpace(PackageUrl));
 }
 
 /// <summary>One file the update has to produce, with the exact source it comes from.</summary>

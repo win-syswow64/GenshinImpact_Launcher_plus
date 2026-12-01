@@ -6,6 +6,7 @@ using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -330,7 +331,7 @@ public sealed class CommunityAuthService
 
     private async Task<JObject> SendJsonAsync(Uri uri, string cookie, CommunityRegion region, CancellationToken ct, HttpMethod? method = null)
     {
-        if (!IsAllowedApiHost(region, uri.Host))
+        if (uri.Scheme != Uri.UriSchemeHttps || !IsAllowedApiHost(region, uri.Host))
             throw new InvalidDataException("Community request host is not on the official allowlist.");
         using var request = new HttpRequestMessage(method ?? HttpMethod.Get, uri);
         if (method == HttpMethod.Post)
@@ -341,6 +342,7 @@ public sealed class CommunityAuthService
         request.Headers.TryAddWithoutValidation("Cookie", cookie);
         request.Headers.TryAddWithoutValidation("User-Agent", "GenshinLauncherPlus/Community");
         request.Headers.TryAddWithoutValidation("Referer", GetLoginUri(region).AbsoluteUri);
+        ApplyGameRecordHeaders(request, uri);
         using HttpResponseMessage response = await _client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
         string body = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
         if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
@@ -463,7 +465,54 @@ public sealed class CommunityAuthService
         host = host.TrimEnd('.').ToLowerInvariant();
         if (region == CommunityRegion.China)
             return host is "bbs-api.miyoushe.com" or "passport-api.mihoyo.com" or "api-takumi.mihoyo.com" or "api-takumi-record.mihoyo.com" or "hk4e-api.mihoyo.com" or "public-operation-hk4e.mihoyo.com" or "public-operation-nap.mihoyo.com";
-        return host is "bbs-api-os.hoyolab.com" or "api-account-os.hoyolab.com" or "sg-public-api.hoyolab.com" or "public-operation-hk4e-sg.hoyoverse.com" or "public-operation-hkrpg-sg.hoyoverse.com" or "public-operation-nap-sg.hoyoverse.com";
+        return host is "bbs-api-os.hoyolab.com" or "api-account-os.hoyolab.com" or "sg-public-api.hoyolab.com"
+            or CommunityEndpointCatalog.GlobalRecordHost or CommunityEndpointCatalog.GlobalGenshinLedgerHost
+            or "public-operation-hk4e-sg.hoyoverse.com" or "public-operation-hkrpg-sg.hoyoverse.com" or "public-operation-nap-sg.hoyoverse.com";
+    }
+
+    private static void ApplyGameRecordHeaders(HttpRequestMessage request, Uri uri)
+    {
+        string path = uri.AbsolutePath;
+        bool isGlobal = uri.Host == CommunityEndpointCatalog.GlobalRecordHost;
+        bool isChina = uri.Host == CommunityEndpointCatalog.ChinaRecordHost;
+        bool isGenshinLedger = (uri.Host is "hk4e-api.mihoyo.com" or CommunityEndpointCatalog.GlobalGenshinLedgerHost)
+            && (path.StartsWith("/event/ys_ledger/", StringComparison.Ordinal)
+                || path.StartsWith("/event/ysledgeros/", StringComparison.Ordinal));
+        bool isLedger = isGenshinLedger || ((isGlobal || uri.Host == "api-takumi.mihoyo.com")
+            && (path.StartsWith("/event/srledger/", StringComparison.Ordinal)
+                || path.StartsWith("/event/nap_ledger/", StringComparison.Ordinal)));
+        bool isGenshinOrStarRail = (isChina && path.StartsWith("/game_record/app/", StringComparison.Ordinal)
+            || isGlobal && path.StartsWith("/event/game_record/app/", StringComparison.Ordinal))
+            && (path.Contains("/genshin/api/", StringComparison.Ordinal) || path.Contains("/hkrpg/api/", StringComparison.Ordinal));
+        bool isZzz = (isChina || isGlobal) && path.StartsWith("/event/game_record_zzz/api/zzz/", StringComparison.Ordinal);
+        if (!isLedger && !isGenshinOrStarRail && !isZzz) return;
+
+        bool overseas = isGlobal || uri.Host == CommunityEndpointCatalog.GlobalGenshinLedgerHost;
+        request.Headers.Referrer = new Uri(overseas ? "https://act.hoyolab.com/" : "https://webstatic.mihoyo.com/");
+        request.Headers.TryAddWithoutValidation("X-Requested-With", overseas ? "com.mihoyo.hoyolab" : "com.mihoyo.hyperion");
+        request.Headers.TryAddWithoutValidation("x-rpc-channel", overseas ? "google" : "miyousheluodi");
+        if (overseas)
+        {
+            request.Headers.TryAddWithoutValidation("x-rpc-lang", "zh-cn");
+            request.Headers.TryAddWithoutValidation("x-rpc-language", "zh-cn");
+        }
+        if (isGenshinOrStarRail || isZzz)
+            request.Headers.TryAddWithoutValidation("x-rpc-app_version", overseas ? "4.24.0" : "2.119.2");
+        if (isGenshinOrStarRail)
+            request.Headers.TryAddWithoutValidation("x-rpc-client_type", "5");
+        if ((isChina && isGenshinOrStarRail) || (isGlobal &&
+            (isGenshinOrStarRail && path.Contains("/hkrpg/api/", StringComparison.Ordinal)
+                || path.StartsWith("/event/srledger/", StringComparison.Ordinal))))
+        {
+            // Starward 0.19.2 Web DS v2 for game-record GET requests.
+            string salt = overseas ? "h4c1d6ywfq5bsbnbhm1bzq7bxzzv6srt" : "xV8v4Qu54lUKrEYFZkJhB8cuOh9Asafs";
+            long timestamp = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            int nonce = RandomNumberGenerator.GetInt32(100_000, 200_001);
+            string query = string.Join("&", uri.Query.TrimStart('?').Split('&').OrderBy(x => x, StringComparer.Ordinal));
+            string payload = FormattableString.Invariant($"salt={salt}&t={timestamp}&r={nonce}&b=&q={query}");
+            string digest = Convert.ToHexString(MD5.HashData(Encoding.UTF8.GetBytes(payload))).ToLowerInvariant();
+            request.Headers.TryAddWithoutValidation("DS", FormattableString.Invariant($"{timestamp},{nonce},{digest}"));
+        }
     }
 
     private static string NormalizeCookie(string value)

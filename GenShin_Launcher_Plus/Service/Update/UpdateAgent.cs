@@ -145,12 +145,20 @@ public static class UpdateAgent
     {
         await WaitForLauncherExitAsync(options.ProcessId, log).ConfigureAwait(false);
 
+        string updateRoot = Path.Combine(options.InstallRoot, "Config", "Update");
+        Directory.CreateDirectory(updateRoot);
+        using var lease = new FileStream(Path.Combine(updateRoot, "prepare.lock"), FileMode.OpenOrCreate,
+            FileAccess.ReadWrite, FileShare.None);
+
         string journalPath = UpdateJournal.PathFor(options.InstallRoot);
         var entry = UpdateJournal.Read(journalPath);
         if (entry is null)
             return UpdateApplyResult.Failure($"找不到更新记录（{UpdateJournal.FileName}），未做任何改动。");
         if (!string.Equals(entry.Version, options.Version, StringComparison.OrdinalIgnoreCase))
             return UpdateApplyResult.Failure($"更新记录版本（{entry.Version}）与请求（{options.Version}）不一致，已拒绝。");
+        if (!string.Equals(Path.GetFullPath(entry.StagingDirectory), Path.GetFullPath(options.StagingDirectory), StringComparison.OrdinalIgnoreCase)
+            || !string.Equals(Path.GetFullPath(entry.InstallRoot), Path.GetFullPath(options.InstallRoot), StringComparison.OrdinalIgnoreCase))
+            return UpdateApplyResult.Failure("更新记录与请求的目录不一致，已拒绝。");
 
         string userData = options.UserDataRoot ?? Path.Combine(options.InstallRoot, "UserData");
         var applier = new UpdateApplier(options.InstallRoot, userData);
@@ -177,7 +185,7 @@ public static class UpdateAgent
                 try { return process.WaitForExit((int)limit.TotalMilliseconds); }
                 catch { return true; }
             }).ConfigureAwait(false);
-            if (!completed) log?.Invoke($"等待启动器退出超时（{limit.TotalMinutes:F0} 分钟），继续执行更新。");
+            if (!completed) throw new TimeoutException("启动器仍在运行，已停止安装更新。");
         }
         catch (ArgumentException)
         {
@@ -186,6 +194,7 @@ public static class UpdateAgent
         catch (InvalidOperationException)
         {
         }
+        catch (TimeoutException) { throw; }
         catch (Exception ex)
         {
             Logger.Debug($"Waiting for the launcher failed: {ex.GetType().Name}", "Update");
@@ -222,10 +231,8 @@ public static class UpdateAgent
     }
 }
 
-/// <summary>Launches the agent for a staged update. The agent is taken from the staged
-/// version when the package contains it; otherwise the currently running executable is
-/// copied into the staging directory, so the switch never has to overwrite a file that
-/// is still in use.</summary>
+/// <summary>Runs the current updater from a separate directory with its managed
+/// runtime dependencies. The agent can replace every installed file after exit.</summary>
 public static class UpdateHandoff
 {
     public static string? ResolveAgentExecutable(UpdateAgentOptions options, string currentExecutable)
@@ -233,12 +240,17 @@ public static class UpdateHandoff
         string name = string.IsNullOrWhiteSpace(options.ExecutableName)
             ? Path.GetFileName(currentExecutable)
             : options.ExecutableName!;
-        string staged = Path.Combine(options.StagingDirectory, name);
-        if (File.Exists(staged)) return staged;
-
         try
         {
             Directory.CreateDirectory(options.AgentDirectory);
+            string sourceRoot = Path.GetDirectoryName(Path.GetFullPath(currentExecutable))!;
+            foreach (string source in Directory.EnumerateFiles(sourceRoot, "*", SearchOption.TopDirectoryOnly))
+            {
+                string extension = Path.GetExtension(source);
+                if (!extension.Equals(".dll", StringComparison.OrdinalIgnoreCase)
+                    && !extension.Equals(".json", StringComparison.OrdinalIgnoreCase)) continue;
+                File.Copy(source, Path.Combine(options.AgentDirectory, Path.GetFileName(source)), true);
+            }
             string copy = Path.Combine(options.AgentDirectory, name);
             File.Copy(currentExecutable, copy, true);
             return copy;
@@ -263,6 +275,7 @@ public static class UpdateHandoff
                 WorkingDirectory = options.InstallRoot,
                 UseShellExecute = false,
                 CreateNoWindow = true,
+                WindowStyle = ProcessWindowStyle.Hidden,
             });
         }
         catch (Exception ex)

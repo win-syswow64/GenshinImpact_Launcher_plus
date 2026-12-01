@@ -50,7 +50,11 @@ public sealed record GameInstallTaskSnapshot(
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt,
     string? Error,
-    bool IsOwner);
+    bool IsOwner)
+{
+    public string TransferDetail { get; init; } = "";
+    public bool IsWaitingForGame { get; init; }
+}
 
 public sealed record GameInstallControlResult(bool Success, string? Error = null);
 

@@ -28,6 +28,8 @@ namespace GenShin_Launcher_Plus
             Services = AppServices.CreateDefault(Session);
             LoadProgramCore = Services.GetRequiredService<LoadProgramCore>();
             InitializeComponent();
+            Wpf.Ui.Appearance.ApplicationThemeManager.Apply(Wpf.Ui.Appearance.ApplicationTheme.Dark,
+                Wpf.Ui.Controls.WindowBackdropType.Mica, updateAccent: false);
             ApplyAccentColor();
         }
 
@@ -36,6 +38,7 @@ namespace GenShin_Launcher_Plus
             if (!_initializeRuntimeServices) return;
             RunPathCheck();
             singleInstanceChecker.Ensure(this, BringWindowToFront<MainWindow>);
+            Service.Runtime.ResourceWork.InitializeLauncher();
             base.OnStartup(e);
             StartShellTools();
             StartRuntimeTools();
@@ -257,6 +260,8 @@ namespace GenShin_Launcher_Plus
             try
             {
                 var runningGames = Services.GetRequiredService<Service.Runtime.RunningGameService>();
+                runningGames.Registry.GameStarted += OnRunningGamesChanged;
+                runningGames.Registry.GameExited += OnRunningGamesChanged;
                 runningGames.Registry.GameStarted += OnGameStarted;
                 runningGames.Start();
             }
@@ -293,6 +298,19 @@ namespace GenShin_Launcher_Plus
             {
                 Logger.Warn($"Gamepad support did not start: {ex.Message}", "Gamepad");
             }
+        }
+
+        private readonly object _resourceWorkGate = new();
+
+        private void OnRunningGamesChanged(object? sender, Service.Runtime.RunningGameInfo game)
+        {
+            if (sender is not Service.Runtime.RunningGameRegistry registry) return;
+            lock (_resourceWorkGate)
+                Service.Runtime.ResourceWork.SetPaused(registry.Count > 0);
+            if (Dispatcher.CheckAccess())
+                ThisMainWindow?.ApplyBackgroundResourcePolicy();
+            else if (!Dispatcher.HasShutdownStarted)
+                Dispatcher.BeginInvoke(new Action(() => ThisMainWindow?.ApplyBackgroundResourcePolicy()));
         }
 
         private void OnHotkeyActivated(object? sender, Service.Runtime.HotkeyBinding binding)
@@ -455,6 +473,7 @@ namespace GenShin_Launcher_Plus
                 Resources["AccentBrush"] = new System.Windows.Media.SolidColorBrush(c);
                 Resources["AccentLightBrush"] = new System.Windows.Media.SolidColorBrush(light);
                 Resources["AccentDarkBrush"] = new System.Windows.Media.SolidColorBrush(dark);
+                Wpf.Ui.Appearance.ApplicationAccentColorManager.Apply(c, Wpf.Ui.Appearance.ApplicationTheme.Dark);
             }
             catch { /* use defaults */ }
         }

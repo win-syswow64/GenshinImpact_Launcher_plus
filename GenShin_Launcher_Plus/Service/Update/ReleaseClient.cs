@@ -97,6 +97,7 @@ public sealed class ReleaseClient
             string json = await _feed.GetTextAsync(location, cancellationToken).ConfigureAwait(false);
             manifest = JsonConvert.DeserializeObject<LauncherReleaseManifest>(json);
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch (Exception ex)
         {
             Logger.Warn($"Release manifest could not be read: {ex.GetType().Name}", "Update");
@@ -111,15 +112,22 @@ public sealed class ReleaseClient
         if (manifest is null) return "发布清单为空。";
         if (string.IsNullOrWhiteSpace(manifest.Version)) return "发布清单缺少版本号。";
         if (string.IsNullOrWhiteSpace(manifest.UrlPrefix)) return "发布清单缺少下载地址前缀。";
-        if (manifest.Files.Count == 0) return "发布清单没有任何文件。";
+        if (manifest.Files is null || manifest.Files.Count == 0) return "发布清单没有任何文件。";
+        if (manifest.DeleteFiles is null) return "发布清单的删除列表无效。";
+        var paths = new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var file in manifest.Files)
         {
+            if (file is null) return "发布清单包含空文件项。";
             if (string.IsNullOrWhiteSpace(file.Id) || string.IsNullOrWhiteSpace(file.Path))
                 return "发布清单包含缺少标识或路径的文件。";
             if (!UpdatePaths.IsSafeRelativePath(file.Path))
                 return $"发布清单包含不安全路径：{file.Path}。";
+            if (!paths.Add(file.Path.Replace('/', '\\')))
+                return $"发布清单包含重复路径：{file.Path}。";
             if (!string.Equals(file.Hash, file.Id, StringComparison.OrdinalIgnoreCase))
                 return $"发布清单的文件标识与内容哈希不一致：{file.Path}。";
+            if (!file.Id.All(char.IsAsciiLetterOrDigit))
+                return $"发布清单包含不安全的文件标识：{file.Path}。";
             if (file.Size < 0) return $"发布清单包含无效大小：{file.Path}。";
         }
         foreach (string path in manifest.DeleteFiles)
@@ -217,7 +225,7 @@ public static class UpdateHashes
     public static async Task<string> ComputeFileAsync(string path, CancellationToken cancellationToken = default)
     {
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-        byte[] hash = await SHA256.HashDataAsync(stream, cancellationToken).ConfigureAwait(false);
+        byte[] hash = await Runtime.ResourceWork.HashAsync(stream, HashAlgorithmName.SHA256, cancellationToken).ConfigureAwait(false);
         return Convert.ToHexString(hash);
     }
 

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Net;
@@ -13,6 +14,7 @@ using GenShin_Launcher_Plus.Helper;
 using GenShin_Launcher_Plus.Models;
 using GenShin_Launcher_Plus.Models.HoYoPlay;
 using GenShin_Launcher_Plus.Models.Sophon;
+using Microsoft.Win32;
 using ZstdSharp;
 
 namespace GenShin_Launcher_Plus.Service;
@@ -38,6 +40,9 @@ public static partial class HoYoPlayApiService
     private static readonly ConcurrentDictionary<string, Lazy<Task<GameLauncherContent>>> _gameContentRequests = new(StringComparer.OrdinalIgnoreCase);
     private static readonly TimeSpan MetadataRequestTimeout = TimeSpan.FromSeconds(15);
     private static readonly TimeSpan ContentRequestTimeout = TimeSpan.FromSeconds(15);
+    private static readonly ConcurrentDictionary<string, (DateTimeOffset Timestamp, GameDXConfig? Config)> _dxCache = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly ConcurrentDictionary<string, Lazy<Task<GameDXConfig?>>> _dxRequests = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly Lazy<Task<List<GPUInfo>>> _graphicsAdapters = new(() => Task.Run(ReadGraphicsAdapters));
 
     #region API Calls
 
@@ -66,9 +71,60 @@ public static partial class HoYoPlayApiService
     public static async Task<GameDXConfig?> GetDXConfigAsync(string gameBiz, IReadOnlyList<GPUInfo>? gpuInfo = null,
         CancellationToken ct = default)
     {
+        if (gpuInfo != null) return await FetchDXConfigAsync(gameBiz, gpuInfo, ct).ConfigureAwait(false);
+        ct.ThrowIfCancellationRequested();
+        if (_dxCache.TryGetValue(gameBiz, out var cache) &&
+            DateTimeOffset.UtcNow - cache.Timestamp < (cache.Config == null ? TimeSpan.FromSeconds(30) : TimeSpan.FromMinutes(15)))
+            return cache.Config;
+        var request = _dxRequests.GetOrAdd(gameBiz,
+            key => new Lazy<Task<GameDXConfig?>>(() => FetchCachedDXConfigAsync(key)));
+        return await request.Value.WaitAsync(ct).ConfigureAwait(false);
+    }
+
+    private static async Task<GameDXConfig?> FetchCachedDXConfigAsync(string gameBiz)
+    {
+        try
+        {
+            var adapters = await _graphicsAdapters.Value.ConfigureAwait(false);
+            var result = await FetchDXConfigAsync(gameBiz, adapters, CancellationToken.None).ConfigureAwait(false);
+            if (result == null && _dxCache.TryGetValue(gameBiz, out var previous)) result = previous.Config;
+            _dxCache[gameBiz] = (DateTimeOffset.UtcNow, result);
+            return result;
+        }
+        finally { _dxRequests.TryRemove(gameBiz, out _); }
+    }
+
+    internal static async Task<GameDXConfig?> GetDXConfigForLaunchAsync(string gameBiz, CancellationToken ct)
+    {
+        try { return await GetDXConfigAsync(gameBiz, ct: ct).WaitAsync(TimeSpan.FromSeconds(3), ct).ConfigureAwait(false); }
+        catch (TimeoutException) { return _dxCache.TryGetValue(gameBiz, out var cache) ? cache.Config : null; }
+    }
+
+    private static async Task<GameDXConfig?> FetchDXConfigAsync(string gameBiz, IReadOnlyList<GPUInfo> gpuInfo, CancellationToken ct)
+    {
+        var gameId = HoYoPlayGameMap.GetApiGameId(gameBiz);
+        if (gameId is null) return null;
         var configs = await GetDXConfigsAsync(gameBiz, gpuInfo, ct).ConfigureAwait(false);
-        return configs.FirstOrDefault(x => string.Equals(x.Game?.Id, HoYoPlayGameMap.GetApiGameId(gameBiz), StringComparison.OrdinalIgnoreCase))
-            ?? configs.FirstOrDefault();
+        return configs.FirstOrDefault(x => string.Equals(x.Game?.Id, gameId, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static List<GPUInfo> ReadGraphicsAdapters()
+    {
+        var adapters = new List<GPUInfo>();
+        try
+        {
+            using var display = Registry.LocalMachine.OpenSubKey(
+                @"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}");
+            if (display is null) return adapters;
+            foreach (var key in display.GetSubKeyNames().Where(name => name.Length == 4 && name.All(char.IsAsciiDigit)))
+            {
+                using var adapter = display.OpenSubKey(key);
+                if (adapter?.GetValue("DriverDesc") is not string name || string.IsNullOrWhiteSpace(name)) continue;
+                adapters.Add(new GPUInfo { Name = name.Trim(), DriverVersion = (adapter.GetValue("DriverVersion") as string)?.Trim() ?? "" });
+            }
+        }
+        catch (Exception ex) { Logger.Debug($"GPU detection unavailable: {ex.GetType().Name}", "HoYoPlay"); }
+        return adapters.DistinctBy(info => (info.Name, info.DriverVersion)).ToList();
     }
 
     public static async Task<List<GameDXConfig>> GetDXConfigsAsync(string gameBiz,
@@ -80,12 +136,16 @@ public static partial class HoYoPlayApiService
         try
         {
             var url = $"{HoYoPlayGameMap.GetApiBaseUrl(gameBiz)}getDXConfigs?launcher_id={Uri.EscapeDataString(launcherId)}&language=zh-cn";
+            var os = Environment.OSVersion.Version;
             var requestModel = new GetDXConfigsRequest
             {
                 LauncherId = launcherId,
                 GameIds = new List<string> { gameId },
                 Language = "zh-cn",
                 GpuInfo = gpuInfo?.ToList() ?? new List<GPUInfo>(),
+                OSMajorVersion = os.Major.ToString(CultureInfo.InvariantCulture),
+                OSMinorVersion = os.Minor.ToString(CultureInfo.InvariantCulture),
+                OSBuildNumber = os.Build.ToString(CultureInfo.InvariantCulture),
             };
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
             timeout.CancelAfter(MetadataRequestTimeout);
@@ -382,7 +442,7 @@ public static partial class HoYoPlayApiService
             {
                 try
                 {
-                    return DecodeManifest(await File.ReadAllBytesAsync(cacheFile, ct), manifestDownload, manifestFile);
+                    return DecodeManifest(await File.ReadAllBytesAsync(cacheFile, ct).ConfigureAwait(false), manifestDownload, manifestFile, ct);
                 }
                 catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
                 catch (Exception ex)
@@ -393,7 +453,7 @@ public static partial class HoYoPlayApiService
 
             var url = manifestDownload.BuildUrl(manifestFile.Id);
             var data = await GetBytesAsync(url, TimeSpan.FromMinutes(2), ct).ConfigureAwait(false);
-            var parsed = DecodeManifest(data, manifestDownload, manifestFile);
+            var parsed = DecodeManifest(data, manifestDownload, manifestFile, ct);
             var temporary = cacheFile + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
             {
@@ -418,10 +478,12 @@ public static partial class HoYoPlayApiService
         }
     }
 
-    internal static SophonChunkManifest DecodeManifest(byte[] data, SophonDownloadUrl download, SophonManifestFileInfo info)
-        => SophonChunkManifest.Parser.ParseFrom(DecodeManifestBytes(data, download, info));
+    internal static SophonChunkManifest DecodeManifest(byte[] data, SophonDownloadUrl download, SophonManifestFileInfo info,
+        CancellationToken ct = default)
+        => SophonChunkManifest.Parser.ParseFrom(DecodeManifestBytes(data, download, info, ct));
 
-    internal static byte[] DecodeManifestBytes(byte[] data, SophonDownloadUrl download, SophonManifestFileInfo info)
+    internal static byte[] DecodeManifestBytes(byte[] data, SophonDownloadUrl download, SophonManifestFileInfo info,
+        CancellationToken ct = default)
     {
         if (download.Encryption != 0)
             throw new InvalidDataException("Encrypted Sophon manifests are unsupported.");
@@ -436,14 +498,17 @@ public static partial class HoYoPlayApiService
         };
         using var output = new MemoryStream();
         var buffer = new byte[65536];
-        int read;
-        while ((read = decoded.Read(buffer, 0, buffer.Length)) > 0)
+        while (true)
         {
+            Runtime.ResourceWork.Wait(ct);
+            int read = decoded.Read(buffer, 0, buffer.Length);
+            if (read == 0) break;
             if (output.Length + read > info.UncompressedSize)
                 throw new InvalidDataException("Manifest exceeds expected size.");
             output.Write(buffer, 0, read);
         }
         var bytes = output.ToArray();
+        Runtime.ResourceWork.Wait(ct);
         if (bytes.LongLength != info.UncompressedSize ||
             !string.Equals(Convert.ToHexString(MD5.HashData(bytes)), info.Checksum, StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("Manifest checksum or size mismatch.");
@@ -502,11 +567,19 @@ public static partial class HoYoPlayApiService
     /// Resolve the download plan for a game install/update/predownload.
     /// Returns a list of chunk download tasks with URLs, sizes, and target file paths.
     /// </summary>
-    public static async Task<ChunkDownloadPlan?> ResolveChunkDownloadPlanAsync(
+    public static Task<ChunkDownloadPlan?> ResolveChunkDownloadPlanAsync(
         string gameBiz, GameBranchPackageInfo branchPackage, string installPath,
         string localVersionTag = "", Action<string>? statusCallback = null,
         CancellationToken ct = default, bool includeAudioManifests = false,
         IReadOnlySet<string>? audioManifestFields = null)
+        => ResolveChunkDownloadPlanAsync(gameBiz, branchPackage, installPath, localVersionTag,
+            statusCallback, ct, includeAudioManifests, audioManifestFields, null);
+
+    internal static async Task<ChunkDownloadPlan?> ResolveChunkDownloadPlanAsync(
+        string gameBiz, GameBranchPackageInfo branchPackage, string installPath,
+        string localVersionTag, Action<string>? statusCallback, CancellationToken ct, bool includeAudioManifests,
+        IReadOnlySet<string>? audioManifestFields, SophonResourceSelection? selection,
+        GameBranchPackageInfo? localBranch = null, bool audioOnly = false)
     {
         var plan = new ChunkDownloadPlan { GameBiz = gameBiz, InstallPath = installPath };
 
@@ -523,38 +596,24 @@ public static partial class HoYoPlayApiService
         if (!string.IsNullOrWhiteSpace(localVersionTag) &&
             !string.Equals(localVersionTag, plan.Version, StringComparison.OrdinalIgnoreCase))
         {
-            localBuild = await GetSophonChunkBuildAsync(gameBiz, branchPackage, localVersionTag, ct);
+            localBuild = await GetSophonChunkBuildAsync(gameBiz, localBranch ?? branchPackage, localVersionTag, ct);
+            if (!string.Equals(localBuild?.Tag, localVersionTag, StringComparison.OrdinalIgnoreCase)) localBuild = null;
             Logger.Info(localBuild?.Manifests is null
                 ? $"Local chunk build not available for {localVersionTag}"
                 : $"Local chunk build loaded for {localVersionTag}", "Sophon");
         }
 
-        // Include ALL manifests (game + all audio languages)
-        // The install service will filter by audio need after hard-link phase
-        Logger.Info($"Available manifests: {string.Join(", ", sophonBuild.Manifests.Select(m => m.MatchingField))}", "Sophon");
-
-        int manifestIndex = 0, manifestTotal = sophonBuild.Manifests.Count;
-        foreach (var manifest in sophonBuild.Manifests)
+        var manifests = sophonBuild.Manifests
+            .Where(manifest => !audioOnly || IsAudioManifest(manifest.MatchingField))
+            .Where(manifest => selection?.Includes(manifest.CategoryId, manifest.MatchingField, includeAudioManifests, audioManifestFields)
+                ?? SophonResourceSelection.IncludesLanguage(manifest.MatchingField, includeAudioManifests, audioManifestFields)).ToList();
+        int manifestIndex = 0;
+        foreach (var manifest in manifests)
         {
             var mf = manifest.MatchingField;
-            if (IsAudioManifest(mf))
-            {
-                if (!includeAudioManifests)
-                {
-                    Logger.Debug($"Skipping audio manifest: {mf}", "Sophon");
-                    continue;
-                }
-                if (audioManifestFields is { Count: > 0 } && !audioManifestFields.Contains(mf ?? ""))
-                {
-                    Logger.Debug($"Skipping unselected audio manifest: {mf}", "Sophon");
-                    continue;
-                }
-            }
-
             manifestIndex++;
-            statusCallback?.Invoke($"正在解析清单 ({manifestIndex}/{manifestTotal}): {mf}...");
-            await Task.Yield(); // let UI thread process pending renders
-            Logger.Debug($"Processing manifest {manifestIndex}/{manifestTotal}: {mf} (files={manifest.Stats?.FileCount}, chunks={manifest.Stats?.ChunkCount})", "Sophon");
+            statusCallback?.Invoke($"正在解析资源清单（{manifestIndex}/{manifests.Count}）…");
+            Logger.Debug($"Processing manifest {manifestIndex}/{manifests.Count}: {mf} (files={manifest.Stats?.FileCount}, chunks={manifest.Stats?.ChunkCount})", "Sophon");
 
             var chunkManifest = await DownloadChunkManifestAsync(manifest.ManifestDownload, manifest.Manifest, ct);
             if (chunkManifest == null)
@@ -585,6 +644,7 @@ public static partial class HoYoPlayApiService
                 {
                     throw new IOException($"资源清单包含无效路径：{file.File}");
                 }
+                if (selection?.IsRemoved(file.File, fullPath) == true) continue;
 
                 var taskFile = new ChunkDownloadFile
                 {
@@ -636,7 +696,7 @@ public static partial class HoYoPlayApiService
             }
         }
 
-        if (plan.Files.Count == 0)
+        if (plan.Files.Count == 0 && !audioOnly)
             throw new IOException("资源清单为空，无法继续安装或校验。");
 
         plan.TotalBytes = plan.Files.Sum(f => f.Chunks.Sum(c => c.CompressedSize));
@@ -665,9 +725,15 @@ public static partial class HoYoPlayApiService
     }
 
     public static bool IsAudioManifest(string? matchingField)
-        => !string.IsNullOrEmpty(matchingField)
-           && matchingField.Contains('-')
-           && matchingField.Length is 5 or 10;
+        => GetAudioManifestLanguage(matchingField) != null;
+
+    internal static string? GetAudioManifestLanguage(string? matchingField)
+    {
+        if (matchingField == null || matchingField.Length < 5 ||
+            (matchingField.Length > 5 && matchingField[5] != '-')) return null;
+        var language = matchingField[..5].ToLowerInvariant();
+        return language is "zh-cn" or "en-us" or "ja-jp" or "ko-kr" ? language : null;
+    }
 }
 
 // === Download plan models ===

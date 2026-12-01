@@ -64,7 +64,9 @@ public static class UpdatePackage
                         return Fail(stagingDirectory, $"更新包包含不安全路径：{entry.FullName}，已取消。");
 
                     Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-                    entry.ExtractToFile(target, true);
+                    using (var source = entry.Open())
+                    await using (var output = File.Create(target))
+                        await Runtime.ResourceWork.CopyAsync(source, output, cancellationToken).ConfigureAwait(false);
                     string hash = await UpdateHashes.ComputeFileAsync(target, cancellationToken).ConfigureAwait(false);
                     files.Add(new UpdatePlanFileEntry
                     {

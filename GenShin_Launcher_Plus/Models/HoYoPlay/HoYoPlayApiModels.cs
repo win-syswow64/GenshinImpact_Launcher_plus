@@ -138,6 +138,12 @@ public class GameBranchPackageCategory
 
     [JsonPropertyName("matching_field")]
     public string MatchingField { get; set; }
+
+    [JsonPropertyName("type")]
+    public string? Type { get; set; }
+
+    [JsonPropertyName("scenarios")]
+    public List<string>? Scenarios { get; set; }
 }
 
 // === Game Config ===
@@ -221,6 +227,9 @@ public class GameDXConfig
 
     [JsonPropertyName("support_list")]
     public List<string> SupportList { get; set; } = new();
+
+    [JsonIgnore]
+    public bool SupportsDX12 => EnableDXSwitch || ForceEnable || UseDX12ByDefault;
 }
 
 public class GetDXConfigsRequest
@@ -236,6 +245,15 @@ public class GetDXConfigsRequest
 
     [JsonPropertyName("gpu_info")]
     public List<GPUInfo> GpuInfo { get; set; } = new();
+
+    [JsonPropertyName("os_major_version")]
+    public string OSMajorVersion { get; set; } = "";
+
+    [JsonPropertyName("os_minor_version")]
+    public string OSMinorVersion { get; set; } = "";
+
+    [JsonPropertyName("os_build_number")]
+    public string OSBuildNumber { get; set; } = "";
 }
 
 public class GPUInfo
@@ -255,6 +273,18 @@ public class GetDXConfigsResponse
 
 public class GameLaunchConfig
 {
+    [JsonPropertyName("enable_scenario_pkg")]
+    public bool EnableScenarioPackage { get; set; }
+
+    [JsonPropertyName("local_scenario_config_path")]
+    public string? LocalScenarioConfigPath { get; set; }
+
+    [JsonPropertyName("res_category_dir")]
+    public string? ResourceCategoryFile { get; set; }
+
+    [JsonPropertyName("game_res_cut_dir")]
+    public string? RemovedResourceFile { get; set; }
+
     [JsonPropertyName("game_screenshot_dir")]
     public string? ScreenshotDirectory { get; set; }
 
@@ -267,13 +297,13 @@ public class GameLaunchConfig
     [JsonPropertyName("audio_pkg_cache_dir")]
     public string? AudioPackageCacheDirectory { get; set; }
 
-    [JsonPropertyName("game_cached_resource_dir")]
+    [JsonPropertyName("game_cached_res_dir")]
     public string? GameCachedResourceDirectory { get; set; }
 
     [JsonPropertyName("blacklist_dir")]
     public string? BlacklistDirectory { get; set; }
 
-    [JsonPropertyName("wpf_executable_dir")]
+    [JsonPropertyName("wpf_exe_dir")]
     public string? WpfExecutableDirectory { get; set; }
 
     [JsonPropertyName("wpf_pkg_version_dir")]
@@ -285,7 +315,7 @@ public class GameLaunchConfig
     [JsonPropertyName("enable_ldiff")]
     public bool EnableLdiff { get; set; }
 
-    [JsonPropertyName("enable_audio_package_management")]
+    [JsonPropertyName("enable_audio_pkg_mgmt")]
     public bool EnableAudioPackageManagement { get; set; }
 
     [JsonPropertyName("game")]

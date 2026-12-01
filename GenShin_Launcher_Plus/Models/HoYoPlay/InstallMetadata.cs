@@ -73,6 +73,7 @@ public sealed class SophonPatchBuild
 }
 public sealed class SophonPatchManifestInfo
 {
+    [JsonPropertyName("category_id")] public string CategoryId { get; set; } = "";
     [JsonPropertyName("matching_field")] public string MatchingField { get; set; } = "";
     [JsonPropertyName("manifest")] public SophonManifestFileInfo Manifest { get; set; } = new();
     [JsonPropertyName("manifest_download")] public SophonDownloadUrl ManifestDownload { get; set; } = new();

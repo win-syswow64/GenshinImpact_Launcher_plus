@@ -18,7 +18,7 @@
         SnapsToDevicePixels="True"
         PreviewKeyDown="Window_PreviewKeyDown"
         TextOptions.TextFormattingMode="Display"
-        TextOptions.TextRenderingMode="ClearType">
+        TextOptions.TextRenderingMode="ClearType" FontFamily="{StaticResource DefaultFont}">
     <local:GameSettingsPanel x:Name="SettingsPanel"
                              IsPopup="True"
                              CloseRequested="SettingsPanel_CloseRequested"/>

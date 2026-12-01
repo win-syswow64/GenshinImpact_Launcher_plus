@@ -1,20 +1,21 @@
 ﻿<UserControl x:Class="GenShin_Launcher_Plus.Views.TimePlusPage"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-             mc:Ignorable="d" d:DesignHeight="760" d:DesignWidth="1100">
+             mc:Ignorable="d" d:DesignHeight="760" d:DesignWidth="1100" FontFamily="{StaticResource DefaultFont}" Background="{StaticResource AppSurfaceBrush}">
     <UserControl.Resources>
-        <Style x:Key="TimePlusDataGrid" TargetType="DataGrid">
+        <Style x:Key="TimePlusDataGrid" TargetType="DataGrid" BasedOn="{StaticResource FluentDataGrid}">
             <Setter Property="Background" Value="{StaticResource LayerFillCardBrush}"/>
-            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextFillBrush}"/>
             <Setter Property="RowBackground" Value="Transparent"/>
             <Setter Property="AlternatingRowBackground" Value="{StaticResource LayerFillAltBrush}"/>
             <Setter Property="BorderBrush" Value="{StaticResource PanelStrokeBrush}"/>
             <Setter Property="GridLinesVisibility" Value="None"/>
             <Setter Property="HeadersVisibility" Value="Column"/>
-            <Setter Property="RowHeight" Value="32"/>
-            <Setter Property="ColumnHeaderHeight" Value="34"/>
+            <Setter Property="RowHeight" Value="40"/>
+            <Setter Property="ColumnHeaderHeight" Value="40"/>
             <Setter Property="HorizontalGridLinesBrush" Value="#26FFFFFF"/>
             <Setter Property="VerticalGridLinesBrush" Value="Transparent"/>
             <Setter Property="IsReadOnly" Value="True"/>
@@ -22,13 +23,13 @@
             <Setter Property="AutoGenerateColumns" Value="False"/>
             <Setter Property="EnableRowVirtualization" Value="True"/>
         </Style>
-        <Style x:Key="TimePlusDataGridHeader" TargetType="DataGridColumnHeader">
+        <Style x:Key="TimePlusDataGridHeader" TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
             <Setter Property="Background" Value="{StaticResource RailItemActiveBrush}"/>
-            <Setter Property="Foreground" Value="#D9FFFFFF"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextFillSecondaryBrush}"/>
             <Setter Property="Padding" Value="9,4"/>
             <Setter Property="BorderThickness" Value="0"/>
         </Style>
-        <Style x:Key="TimePlusDataGridCell" TargetType="DataGridCell">
+        <Style x:Key="TimePlusDataGridCell" TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}">
             <Setter Property="Padding" Value="9,4"/>
             <Setter Property="BorderThickness" Value="0"/>
         </Style>
@@ -43,7 +44,7 @@
                     <Border Width="38" Height="{Binding BarHeight}" VerticalAlignment="Bottom"
                             Background="{DynamicResource AccentBrush}" CornerRadius="5,5,2,2"
                             Opacity="0.88" ToolTip="{Binding RangeText}">
-                        <TextBlock Text="{Binding DurationText}" Foreground="White" FontSize="10"
+                        <TextBlock Text="{Binding DurationText}" Foreground="{DynamicResource TextFillBrush}" FontSize="10"
                                    HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,5,0,0"
                                    TextWrapping="Wrap" TextAlignment="Center"/>
                     </Border>
@@ -81,26 +82,26 @@
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
-        <Border Grid.Row="0" Style="{StaticResource SubPageHeader}" Height="64">
+        <Border Grid.Row="0" Style="{StaticResource SubPageHeader}" Height="72">
             <StackPanel Orientation="Horizontal">
-                <Button Style="{StaticResource IconButton}" Width="36" Height="36" Content="&#xE72B;"
-                        Foreground="#D9FFFFFF" Command="{Binding BackCommand}" ToolTip="返回（Esc）"
+                <ui:Button Style="{StaticResource IconButton}" Width="36" Height="36" Content="&#xE72B;"
+                        Foreground="{DynamicResource TextFillSecondaryBrush}" Command="{Binding BackCommand}" ToolTip="返回（Esc）"
                         AutomationProperties.Name="返回"/>
                 <Border Width="36" Height="36" Background="{StaticResource ControlFillBrush}" CornerRadius="10" Margin="8,0,0,0">
                     <TextBlock Text="&#xE823;" FontFamily="{StaticResource IconFont}" FontSize="16"
                                Foreground="{DynamicResource AccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                 </Border>
                 <StackPanel VerticalAlignment="Center" Margin="12,0,0,0">
-                    <TextBlock Text="{Binding Title}" FontSize="16" FontWeight="SemiBold"
+                    <TextBlock Text="{Binding Title}" FontSize="22" FontWeight="SemiBold"
                                Foreground="{StaticResource TextFillBrush}"/>
                     <TextBlock Text="记录与收藏 · 时长分析" Foreground="{StaticResource TextFillTertiaryBrush}" FontSize="11" Margin="0,2,0,0"/>
                 </StackPanel>
             </StackPanel>
         </Border>
 
-        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Margin="24,18">
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Margin="32,16,32,24">
             <StackPanel>
-                <TextBlock Text="{Binding Description}" Foreground="#BFFFFFFF" TextWrapping="Wrap" Margin="0,0,0,5"/>
+                <TextBlock Text="{Binding Description}" Foreground="{DynamicResource TextFillSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,5"/>
                 <TextBlock Text="{Binding ScopeText}" Foreground="{StaticResource TextFillTertiaryBrush}" TextWrapping="Wrap" Margin="0,0,0,16"/>
 
                 <Border Style="{StaticResource GlassCardBorder}" Margin="0,0,0,14">
@@ -125,11 +126,11 @@
                                           ToolTip="All 显示完整历史；卡池按 21 天、版本按 42 天统计，固定周期截至今天。"/>
                             </StackPanel>
                             <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Bottom">
-                                <Button Content="生成日历" Style="{StaticResource PrimaryButton}" Command="{Binding GenerateCommand}"
+                                <ui:Button Content="生成日历" Style="{StaticResource PrimaryButton}" Command="{Binding GenerateCommand}"
                                         Padding="18,8" Margin="0,0,8,0" IsEnabled="{Binding IsIdle}"/>
-                                <Button Content="刷新记录" Style="{StaticResource SecondaryButton}" Command="{Binding RefreshCommand}"
+                                <ui:Button Content="刷新记录" Style="{StaticResource SecondaryButton}" Command="{Binding RefreshCommand}"
                                         Padding="14,8" Margin="0,0,8,0" IsEnabled="{Binding IsIdle}"/>
-                                <Button Content="导出时长" Style="{StaticResource SecondaryButton}" Command="{Binding ExportCommand}"
+                                <ui:Button Content="导出时长" Style="{StaticResource SecondaryButton}" Command="{Binding ExportCommand}"
                                         Padding="14,8" IsEnabled="{Binding IsIdle}"/>
                             </StackPanel>
                         </Grid>
@@ -143,10 +144,10 @@
                             <TextBox Grid.Column="0" Text="{Binding ImportPath, UpdateSourceTrigger=PropertyChanged}"
                                      Style="{StaticResource InputTextBox}" Height="36" VerticalContentAlignment="Center"
                                      ToolTip="{Binding ImportHint}" AutomationProperties.Name="时长历史导入路径"/>
-                            <Button Grid.Column="1" Content="选择文件" Style="{StaticResource SecondaryButton}"
+                            <ui:Button Grid.Column="1" Content="选择文件" Style="{StaticResource SecondaryButton}"
                                     Command="{Binding BrowseImportCommand}" Padding="14,8" Margin="8,0,8,0"
                                     IsEnabled="{Binding IsIdle}" AutomationProperties.Name="选择时长导入文件"/>
-                            <Button Grid.Column="2" Content="导入时长" Style="{StaticResource SecondaryButton}"
+                            <ui:Button Grid.Column="2" Content="导入时长" Style="{StaticResource SecondaryButton}"
                                     Command="{Binding ImportCommand}" Padding="14,8" IsEnabled="{Binding IsIdle}"/>
                         </Grid>
                         <TextBlock Text="{Binding ImportHint}" Foreground="{StaticResource TextFillTertiaryBrush}" FontSize="11" Margin="0,6,0,0"/>
@@ -180,7 +181,7 @@
                                              AutomationProperties.Name="手工补录分钟数"/>
                                 </Grid>
                             </StackPanel>
-                            <Button Grid.Column="2" Content="保存补录" Style="{StaticResource SecondaryButton}"
+                            <ui:Button Grid.Column="2" Content="保存补录" Style="{StaticResource SecondaryButton}"
                                     Command="{Binding AddManualCommand}" Padding="16,8" VerticalAlignment="Bottom"
                                     IsEnabled="{Binding IsIdle}"/>
                         </Grid>
@@ -197,7 +198,7 @@
                     <Border Grid.Column="0" Style="{StaticResource GlassCardBorder}" Margin="0,0,8,0">
                         <StackPanel>
                             <TextBlock Text="总览" Foreground="{StaticResource TextFillTertiaryBrush}"/>
-                            <TextBlock Text="{Binding SummaryText}" Foreground="White" FontSize="16" FontWeight="SemiBold"
+                            <TextBlock Text="{Binding SummaryText}" Foreground="{DynamicResource TextFillBrush}" FontSize="16" FontWeight="SemiBold"
                                        TextWrapping="Wrap" Margin="0,7,0,0"/>
                         </StackPanel>
                     </Border>
@@ -210,13 +211,13 @@
                     <Border Grid.Column="2" Style="{StaticResource GlassCardBorder}" Margin="0,0,8,0">
                         <StackPanel>
                             <TextBlock Text="活跃日均" Foreground="{StaticResource TextFillTertiaryBrush}"/>
-                            <TextBlock Text="{Binding AverageText}" Foreground="White" TextWrapping="Wrap" Margin="0,7,0,0"/>
+                            <TextBlock Text="{Binding AverageText}" Foreground="{DynamicResource TextFillBrush}" TextWrapping="Wrap" Margin="0,7,0,0"/>
                         </StackPanel>
                     </Border>
                     <Border Grid.Column="3" Style="{StaticResource GlassCardBorder}">
                         <StackPanel>
                             <TextBlock Text="会话" Foreground="{StaticResource TextFillTertiaryBrush}"/>
-                            <TextBlock Text="{Binding SessionCountText}" Foreground="White" TextWrapping="Wrap" Margin="0,7,0,0"/>
+                            <TextBlock Text="{Binding SessionCountText}" Foreground="{DynamicResource TextFillBrush}" TextWrapping="Wrap" Margin="0,7,0,0"/>
                             <TextBlock Text="{Binding BusiestDayText}" Foreground="{StaticResource TextFillTertiaryBrush}" FontSize="11"
                                        TextWrapping="Wrap" Margin="0,4,0,0"/>
                         </StackPanel>
@@ -231,7 +232,7 @@
                                 <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
                             <StackPanel>
-                                <TextBlock Text="时长趋势" Foreground="White" FontSize="16" FontWeight="SemiBold"/>
+                                <TextBlock Text="时长趋势" Foreground="{DynamicResource TextFillBrush}" FontSize="16" FontWeight="SemiBold"/>
                                 <TextBlock Text="{Binding RangeTotalText}" Foreground="{StaticResource TextFillTertiaryBrush}" FontSize="11" Margin="0,4,0,0"/>
                             </StackPanel>
                             <TextBlock Grid.Column="1" Text="{Binding ChartPointCountText}" Foreground="{StaticResource TextFillTertiaryBrush}"
@@ -251,7 +252,7 @@
 
                 <Border Style="{StaticResource GlassCardBorder}" Margin="0,0,0,14">
                     <StackPanel>
-                        <TextBlock Text="活跃热力图" Foreground="White" FontSize="16" FontWeight="SemiBold"/>
+                        <TextBlock Text="活跃热力图" Foreground="{DynamicResource TextFillBrush}" FontSize="16" FontWeight="SemiBold"/>
                         <TextBlock Text="每格代表一天；悬停可查看日期、时长和会话次数。" Foreground="{StaticResource TextFillTertiaryBrush}" FontSize="11" Margin="0,4,0,0"/>
                         <Grid Margin="0,15,0,0">
                             <Grid.ColumnDefinitions>
@@ -279,7 +280,7 @@
 
                 <Border Style="{StaticResource GlassCardBorder}" Margin="0,0,0,14">
                     <StackPanel>
-                        <TextBlock Text="历史会话" Foreground="White" FontSize="16" FontWeight="SemiBold"/>
+                        <TextBlock Text="历史会话" Foreground="{DynamicResource TextFillBrush}" FontSize="16" FontWeight="SemiBold"/>
                         <TextBlock Text="自动记录、导入记录和手工补录会统一显示在这里；相邻会话的统计会自动合并。"
                                    Foreground="{StaticResource TextFillTertiaryBrush}" TextWrapping="Wrap" Margin="0,4,0,12"/>
                         <DataGrid ItemsSource="{Binding Sessions}" Height="250" Style="{StaticResource TimePlusDataGrid}"
@@ -298,11 +299,11 @@
                     </StackPanel>
                 </Border>
 
-                <Border Background="{StaticResource ControlFillBrush}" BorderBrush="#3DFFFFFF" BorderThickness="1" CornerRadius="12"
+                <Border Background="{StaticResource ControlFillBrush}" BorderBrush="{DynamicResource PanelStrokeBrush}" BorderThickness="1" CornerRadius="12"
                         Padding="15,13" Margin="0,0,0,16">
                     <StackPanel>
                         <TextBlock Text="{Binding StatusText}" Foreground="{DynamicResource AccentBrush}" TextWrapping="Wrap"/>
-                        <TextBlock Text="{Binding ErrorText}" Foreground="#FFFF7185" TextWrapping="Wrap" Margin="0,5,0,0"/>
+                        <TextBlock Text="{Binding ErrorText}" Foreground="{DynamicResource SystemFillCriticalBrush}" TextWrapping="Wrap" Margin="0,5,0,0"/>
                     </StackPanel>
                 </Border>
             </StackPanel>

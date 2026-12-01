@@ -19,7 +19,7 @@ using LibVLCSharp.Shared;
 
 namespace GenShin_Launcher_Plus
 {
-    public partial class MainWindow : Window, Service.Shell.IBackgroundPresenter
+    public partial class MainWindow : Wpf.Ui.Controls.FluentWindow, Service.Shell.IBackgroundPresenter
     {
         public MainWindowViewModel ViewModel { get; }
         private bool _navigatingBack;
@@ -43,7 +43,14 @@ namespace GenShin_Launcher_Plus
             Width = cfgW;
             Height = cfgH;
 
-            Closed += (_, _) => StopVideoPlayback();
+            IsVisibleChanged += (_, _) => ApplyBackgroundResourcePolicy();
+            StateChanged += (_, _) => ApplyBackgroundResourcePolicy();
+            Closed += (_, _) =>
+            {
+                Interlocked.Increment(ref _backgroundRequestId);
+                StopVideoPlayback();
+                _ = DisposeVlcAsync();
+            };
         }
 
         // ==================== Close behaviour (B7-07) ====================
@@ -277,6 +284,26 @@ namespace GenShin_Launcher_Plus
         {
             if (paused) BackgroundPlayback.Pause();
             else BackgroundPlayback.Play();
+            ApplyBackgroundResourcePolicy();
+        }
+
+        private sealed record BackgroundVideoRequest(string Video, string? Overlay, string? Poster, string? Original);
+        private BackgroundVideoRequest? _requestedVideo;
+        private BackgroundVideoRequest? _deferredVideo;
+        private bool BackgroundIsSuspended => Service.Runtime.ResourceWork.IsPaused || !IsVisible || WindowState == WindowState.Minimized;
+        private bool BackgroundShouldPause => BackgroundIsSuspended || !BackgroundPlayback.IsPlaying;
+
+        internal void ApplyBackgroundResourcePolicy()
+        {
+            BackgroundPlayback.SetResourceSuspended(Service.Runtime.ResourceWork.IsPaused);
+            if (!BackgroundShouldPause && _deferredVideo is { } pending)
+            {
+                _deferredVideo = null;
+                _requestedVideo = null;
+                SetBackgroundVideo(pending.Video, pending.Overlay, pending.Poster, pending.Original);
+                return;
+            }
+            bool paused = BackgroundShouldPause;
             try
             {
                 if (paused) BackgroundVideo.Pause();
@@ -301,6 +328,7 @@ namespace GenShin_Launcher_Plus
 
         public void SetBackgroundImage(string filePath)
         {
+            _deferredVideo = null;
             var requestId = Interlocked.Increment(ref _backgroundRequestId);
             try
             {
@@ -316,11 +344,11 @@ namespace GenShin_Launcher_Plus
             catch (Exception ex)
             {
                 Logger.Warn("Failed to set background image: " + ex.Message, "BG");
-                SetBackgroundResource("pack://application:,,,/Images/MainBackground.jpg");
+                SetBackgroundResource("pack://application:,,,/Images/FluentHero.jpg");
             }
         }
 
-        private async Task SetBackgroundImageAsync(string filePath, long requestId)
+        private async Task SetBackgroundImageAsync(string filePath, long requestId, bool useDefaultOnFailure = true)
         {
             try
             {
@@ -330,13 +358,14 @@ namespace GenShin_Launcher_Plus
                 if (bitmap != null)
                 {
                     BackgroundImage.Source = bitmap;
-                    BackgroundImage.Opacity = 1;
+                    if (BackgroundVideo.Opacity == 0 && VideoFrameImage.Opacity == 0)
+                        BackgroundImage.Opacity = 1;
                     Logger.Debug("BackgroundImage set OK (" + bitmap.PixelWidth + "x" + bitmap.PixelHeight + ")", "BG");
                 }
                 else
                 {
                     Logger.Warn("WebPHelper returned null for: " + filePath + ", using default", "BG");
-                    SetBackgroundResource("pack://application:,,,/Images/MainBackground.jpg");
+                    if (useDefaultOnFailure) SetBackgroundResource("pack://application:,,,/Images/FluentHero.jpg");
                 }
             }
             catch (Exception ex)
@@ -344,13 +373,14 @@ namespace GenShin_Launcher_Plus
                 if (requestId == Volatile.Read(ref _backgroundRequestId))
                 {
                     Logger.Warn("Failed to load background image: " + ex.Message, "BG");
-                    SetBackgroundResource("pack://application:,,,/Images/MainBackground.jpg");
+                    if (useDefaultOnFailure) SetBackgroundResource("pack://application:,,,/Images/FluentHero.jpg");
                 }
             }
         }
 
         public void SetBackgroundResource(string uriString)
         {
+            _deferredVideo = null;
             Interlocked.Increment(ref _backgroundRequestId);
             try
             {
@@ -364,9 +394,13 @@ namespace GenShin_Launcher_Plus
             catch { }
         }
 
-        public void SetBackgroundVideo(string videoPath, string? overlayImagePath = null, string? fallbackImagePath = null)
+        public void SetBackgroundVideo(string videoPath, string? overlayImagePath = null, string? fallbackImagePath = null,
+            string? originalVideoPath = null)
         {
-            Interlocked.Increment(ref _backgroundRequestId);
+            var request = new BackgroundVideoRequest(videoPath, overlayImagePath, fallbackImagePath, originalVideoPath);
+            if (_requestedVideo == request && BackgroundPlayback.HasVideo && !BackgroundPlayback.UsedFallback) return;
+
+            long requestId = Interlocked.Increment(ref _backgroundRequestId);
             try
             {
                 StopVideoPlayback();
@@ -377,8 +411,17 @@ namespace GenShin_Launcher_Plus
                     if (!string.IsNullOrEmpty(fallbackImagePath)) SetBackgroundImage(fallbackImagePath);
                     return;
                 }
-                SetActiveBackgroundFiles(videoPath, overlayImagePath, fallbackImagePath);
+                _requestedVideo = request;
+                SetActiveBackgroundFiles(videoPath, overlayImagePath, fallbackImagePath, originalVideoPath);
+                BackgroundPlayback.SetResourceSuspended(Service.Runtime.ResourceWork.IsPaused);
                 BackgroundPlayback.AttachVideo(videoPath);
+                if (!string.IsNullOrEmpty(fallbackImagePath))
+                    _ = SetBackgroundImageAsync(fallbackImagePath, requestId, useDefaultOnFailure: false);
+                if (BackgroundIsSuspended)
+                {
+                    _deferredVideo = request;
+                    return;
+                }
                 ApplyBackgroundAudio();
                 _videoFallbackPath = fallbackImagePath;
                 _lastVideoPath = videoPath;
@@ -388,44 +431,50 @@ namespace GenShin_Launcher_Plus
                 // Load theme overlay (WebP) on top of video
                 if (!string.IsNullOrEmpty(overlayImagePath) && File.Exists(overlayImagePath))
                 {
-                    var overlay = WebPHelper.LoadImage(overlayImagePath);
-                    if (overlay != null)
-                    {
-                        VideoOverlayImage.Source = overlay;
-                        VideoOverlayImage.Opacity = 1;
-                    }
+                    _ = LoadVideoOverlayAsync(overlayImagePath, requestId);
                 }
 
                 var ext = Path.GetExtension(videoPath).ToLowerInvariant();
-                if (ext is ".webm" or ".mkv")
+                if (ext == ".webm")
                 {
                     Logger.Debug("Using in-window VLC background for " + ext + ": " + videoPath, "BG");
-                    PlayVlcBackground(videoPath, fallbackImagePath);
+                    _ = PlayVlcBackgroundAsync(videoPath, fallbackImagePath);
                     return;
                 }
 
-                // Try WPF MediaElement first (GPU-accelerated via Media Foundation + DXVA2)
                 RestoreRootBackground();
-                BackgroundImage.Opacity = 0;
                 _videoUsingMediaElement = true;
-                Logger.Debug("Trying MediaElement (GPU): " + videoPath, "BG");
+                Logger.Debug("Opening video through MediaElement: " + videoPath, "BG");
                 BackgroundVideo.Source = new Uri(videoPath, UriKind.Absolute);
                 BackgroundVideo.Play();
-                BackgroundVideo.Opacity = 1;
 
                 // If MediaElement fails, MediaElement_Failed will trigger VLC fallback
             }
             catch (Exception ex)
             {
                 Logger.Warn("SetBackgroundVideo exception: " + ex.Message, "BG");
-                FallbackToVlcOrStatic(videoPath, fallbackImagePath);
+                _ = PlayVlcBackgroundAsync(originalVideoPath ?? videoPath, fallbackImagePath);
             }
+        }
+
+        private async Task LoadVideoOverlayAsync(string path, long requestId)
+        {
+            try
+            {
+                var overlay = await Task.Run(() => WebPHelper.LoadImage(path));
+                if (overlay is null || requestId != Volatile.Read(ref _backgroundRequestId)) return;
+                VideoOverlayImage.Source = overlay;
+                VideoOverlayImage.Opacity = 1;
+            }
+            catch (Exception ex) { Logger.Debug($"Video overlay unavailable: {ex.GetType().Name}", "BG"); }
         }
 
         // ==================== Background: Video (LibVLCSharp software rendering) ====================
 
         private LibVLC? _libVLC;
+        private Task<LibVLC>? _vlcInitialization;
         private LibVLCSharp.Shared.MediaPlayer? _vlcPlayer;
+        private Task _vlcShutdown = Task.CompletedTask;
         private string? _videoFallbackPath;
         private WriteableBitmap? _videoBitmap;
         private long _backgroundRequestId;
@@ -438,25 +487,36 @@ namespace GenShin_Launcher_Plus
         private int _vlcFrameWidth;
         private int _vlcFrameHeight;
         private int _vlcFrameUpdatePending;
-        private long _lastVlcFrameTick;
 
-        private LibVLC GetOrCreateLibVLC()
-        {
-            if (_libVLC == null)
+        private Task<LibVLC> GetOrCreateLibVlcAsync() =>
+            _vlcInitialization ??= Task.Run(() =>
             {
-                _libVLC = new LibVLC("--no-video-title-show", "--quiet", "--no-stats", "--avcodec-hw=any", "--drop-late-frames", "--skip-frames", "--file-caching=1000");
-                Logger.Debug("LibVLC initialized: " + _libVLC.Version, "BG");
+                var libVlc = new LibVLC("--no-video-title-show", "--quiet", "--no-stats", "--avcodec-hw=any",
+                    "--drop-late-frames", "--skip-frames");
+                Logger.Debug("LibVLC initialized: " + libVlc.Version, "BG");
+                return libVlc;
+            });
+
+        private async Task DisposeVlcAsync()
+        {
+            await _vlcShutdown.ConfigureAwait(false);
+            try
+            {
+                if (_vlcInitialization != null)
+                    (await _vlcInitialization.ConfigureAwait(false)).Dispose();
             }
-            return _libVLC;
+            catch (Exception ex) { Logger.Debug("LibVLC disposal: " + ex.Message, "BG"); }
         }
 
         private bool _videoUsingMediaElement;
         private bool _mediaElementFailed;
 
-        private void StopVideoPlayback()
+        private void StopVideoPlayback(bool detachState = true)
         {
             try
             {
+                _requestedVideo = null;
+                _deferredVideo = null;
                 _videoUsingMediaElement = false;
                 _mediaElementFailed = false;
 
@@ -474,15 +534,20 @@ namespace GenShin_Launcher_Plus
                     player.EndReached -= VlcPlayer_EndReached;
                     player.EncounteredError -= VlcPlayer_Error;
                     // Dispose on background thread to avoid deadlock with VLC callbacks.
-                    Task.Run(() => { try { player.Stop(); } catch { } try { player.Dispose(); } catch { } });
+                    _vlcShutdown = Task.Run(() =>
+                    {
+                        try { player.Stop(); } catch { }
+                        try { player.Dispose(); } catch { }
+                        FreeVlcBuffers();
+                    });
                 }
-                try { _videoBitmap?.Unlock(); } catch { }
                 _videoBitmap = null;
-                _vlcFrameUpdatePending = 0;
+                Interlocked.Exchange(ref _vlcFrameUpdatePending, 0);
                 VideoFrameImage.Source = null;
                 VideoFrameImage.Opacity = 0;
                 VideoOverlayImage.Opacity = 0;
-                BackgroundPlayback.DetachVideo();
+                BackgroundImage.Opacity = 1;
+                if (detachState) BackgroundPlayback.DetachVideo();
             }
             catch { }
         }
@@ -493,16 +558,14 @@ namespace GenShin_Launcher_Plus
                 ?? new SolidColorBrush(Color.FromRgb(0x11, 0x12, 0x16));
         }
 
-        // MediaElement events (GPU path)
         private void MediaElement_Opened(object sender, RoutedEventArgs e)
         {
             if (!_videoUsingMediaElement) return;
-            Logger.Debug("MediaElement opened OK (GPU): " +
+            Logger.Debug("MediaElement opened: " +
                 BackgroundVideo.NaturalVideoWidth + "x" + BackgroundVideo.NaturalVideoHeight, "BG");
-            BackgroundVideo.Position = TimeSpan.Zero;
-            BackgroundVideo.Play();
+            ApplyBackgroundResourcePolicy();
             BackgroundVideo.Opacity = 1;
-            // Hide VLC layer in case it was showing
+            BackgroundImage.Opacity = 0;
             VideoFrameImage.Opacity = 0;
         }
 
@@ -510,43 +573,48 @@ namespace GenShin_Launcher_Plus
         {
             if (!_videoUsingMediaElement) return;
             BackgroundVideo.Position = TimeSpan.Zero;
-            BackgroundVideo.Play();
+            ApplyBackgroundResourcePolicy();
         }
 
         private void MediaElement_Failed(object sender, System.Windows.ExceptionRoutedEventArgs e)
         {
             if (!_videoUsingMediaElement || _mediaElementFailed) return;
             _mediaElementFailed = true;
-            string ext = _lastVideoPath != null ? System.IO.Path.GetExtension(_lastVideoPath).ToLower() : "";
-            if (ext is ".webm" or ".mkv")
-                Logger.Debug("MediaElement does not support " + ext + ", using VLC", "BG");
-            else
-                ReportBackgroundFailure("背景视频通过 MediaElement 播放失败，已切换到其他播放方式：" + e.ErrorException?.Message);
+            Logger.Warn("MediaElement could not open video; trying VLC: " + e.ErrorException?.Message, "BG");
             BackgroundVideo.Source = null;
             BackgroundVideo.Opacity = 0;
-            FallbackToVlcOrStatic(_lastVideoPath ?? "", _videoFallbackPath);
+            BackgroundImage.Opacity = 1;
+            _ = PlayVlcBackgroundAsync(_requestedVideo?.Original ?? _lastVideoPath ?? "", _videoFallbackPath);
         }
 
         private string? _lastVideoPath;
 
-        private void FallbackToVlcOrStatic(string videoPath, string? fallbackPath)
+        private async Task PlayVlcBackgroundAsync(string videoPath, string? fallbackPath)
         {
-            Logger.Debug("Falling back to in-window VLC background", "BG");
-            PlayVlcBackground(videoPath, fallbackPath);
-        }
-
-        private void PlayVlcBackground(string videoPath, string? fallbackPath)
-        {
+            long requestId = Volatile.Read(ref _backgroundRequestId);
             try
             {
+                await _vlcShutdown;
+                if (requestId != Volatile.Read(ref _backgroundRequestId)) return;
+                if (BackgroundIsSuspended)
+                {
+                    _deferredVideo = _requestedVideo;
+                    return;
+                }
                 if (string.IsNullOrEmpty(videoPath) || !File.Exists(videoPath))
                 {
                     if (!string.IsNullOrEmpty(fallbackPath)) SetBackgroundImage(fallbackPath);
                     return;
                 }
+                var libVLC = await GetOrCreateLibVlcAsync();
+                if (requestId != Volatile.Read(ref _backgroundRequestId)) return;
+                if (BackgroundIsSuspended)
+                {
+                    _deferredVideo = _requestedVideo;
+                    return;
+                }
 
                 RestoreRootBackground();
-                BackgroundImage.Opacity = 0;
                 BackgroundVideo.Source = null;
                 BackgroundVideo.Opacity = 0;
                 VideoFrameImage.Source = null;
@@ -554,34 +622,39 @@ namespace GenShin_Launcher_Plus
 
                 _videoUsingMediaElement = false;
                 _vlcStopping = false;
-                _lastVlcFrameTick = 0;
                 Interlocked.Exchange(ref _vlcFrameUpdatePending, 0);
                 _videoFallbackPath = fallbackPath;
                 _lastVideoPath = videoPath;
 
-                var libVLC = GetOrCreateLibVLC();
+                _libVLC = libVLC;
                 var player = new LibVLCSharp.Shared.MediaPlayer(libVLC)
                 {
                     Mute = BackgroundPlayback.IsMuted,
                     Volume = BackgroundPlayback.Volume,
                     EnableHardwareDecoding = true,
                 };
-                player.SetVideoFormatCallbacks(VlcFormat, VlcCleanup);
-                player.SetVideoCallbacks(VlcLock, VlcUnlock, VlcDisplay);
+                player.SetVideoFormatCallbacks((ref IntPtr opaque, IntPtr chroma, ref uint width, ref uint height,
+                    ref uint pitches, ref uint lines) => VlcFormat(requestId, chroma, ref width, ref height, ref pitches, ref lines), null);
+                player.SetVideoCallbacks(VlcLock, null, (_, _) => PresentVlcFrame(requestId));
                 player.EndReached += VlcPlayer_EndReached;
                 player.EncounteredError += VlcPlayer_Error;
+                player.Playing += (_, _) => Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    if (ReferenceEquals(_vlcPlayer, player) && BackgroundShouldPause)
+                        player.SetPause(true);
+                }));
                 _vlcPlayer = player;
 
                 using var media = CreateVlcMedia(libVLC, videoPath);
-                player.Play(media);
+                if (!player.Play(media)) throw new IOException("LibVLC could not start the background video.");
                 Logger.Debug("VLC in-window background playback started", "BG");
             }
             catch (Exception ex)
             {
+                if (requestId != Volatile.Read(ref _backgroundRequestId)) return;
                 Logger.Warn("VLC in-window background failed: " + ex.Message, "BG");
-                StopVideoPlayback();
-                RestoreRootBackground();
-                if (!string.IsNullOrEmpty(fallbackPath)) SetBackgroundImage(fallbackPath);
+                StopVideoPlayback(detachState: false);
+                ReportBackgroundFailure("背景视频播放失败，已回退到静态背景。");
             }
         }
 
@@ -590,16 +663,13 @@ namespace GenShin_Launcher_Plus
             var media = new Media(libVLC, new Uri(videoPath));
             media.AddOption(":no-video-title-show");
             media.AddOption(":avcodec-hw=any");
-            media.AddOption(":file-caching=1000");
             media.AddOption(":drop-late-frames");
             media.AddOption(":skip-frames");
-            media.AddOption(":no-audio");
             media.AddOption(":input-repeat=65535");
             return media;
         }
 
-        // VLC video callbacks for software rendering (IntPtr-based delegates).
-        // VLC writes into one unmanaged buffer while WPF copies the last completed frame from another.
+        // VLC's memory output is the compatibility path. The display callback follows the video clock.
         private volatile bool _vlcStopping;
 
         private IntPtr VlcLock(IntPtr opaque, IntPtr planes)
@@ -611,16 +681,9 @@ namespace GenShin_Launcher_Plus
             return IntPtr.Zero;
         }
 
-        private void VlcUnlock(IntPtr opaque, IntPtr picture, IntPtr planes)
+        private void PresentVlcFrame(long requestId)
         {
-            if (_vlcStopping) return;
-            if (_videoBitmap == null || _vlcWriteBuffer == IntPtr.Zero) return;
-
-            var now = Environment.TickCount64;
-            var last = Interlocked.Read(ref _lastVlcFrameTick);
-            if (now - last < 33) return;
-            Interlocked.Exchange(ref _lastVlcFrameTick, now);
-
+            if (_vlcStopping || requestId != Volatile.Read(ref _backgroundRequestId) || Service.Runtime.ResourceWork.IsPaused) return;
             if (Interlocked.Exchange(ref _vlcFrameUpdatePending, 1) == 1) return;
             lock (_vlcBufferLock)
             {
@@ -631,90 +694,119 @@ namespace GenShin_Launcher_Plus
             {
                 try
                 {
-                    if (_vlcStopping || _videoBitmap == null) return;
-                    lock (_vlcBufferLock)
+                    if (requestId != Volatile.Read(ref _backgroundRequestId) || _vlcStopping || BackgroundShouldPause ||
+                        _videoBitmap is not { } bitmap || !bitmap.TryLock(new Duration(TimeSpan.Zero))) return;
+                    try
                     {
-                        if (_vlcReadyBuffer == IntPtr.Zero || _vlcBufferSize <= 0) return;
-                        _videoBitmap.WritePixels(
-                            new System.Windows.Int32Rect(0, 0, _vlcFrameWidth, _vlcFrameHeight),
-                            _vlcReadyBuffer,
-                            _vlcBufferSize,
-                            _vlcFrameStride);
+                        lock (_vlcBufferLock)
+                        {
+                            if (_vlcReadyBuffer == IntPtr.Zero || bitmap.PixelWidth != _vlcFrameWidth ||
+                                bitmap.PixelHeight != _vlcFrameHeight) return;
+                            CopyVlcFrame(bitmap);
+                        }
+                        bitmap.AddDirtyRect(new Int32Rect(0, 0, bitmap.PixelWidth, bitmap.PixelHeight));
+                    }
+                    finally { bitmap.Unlock(); }
+
+                    if (VideoFrameImage.Opacity == 0)
+                    {
+                        VideoFrameImage.Opacity = 1;
+                        BackgroundImage.Opacity = 0;
                     }
                 }
                 catch { }
-                finally { Interlocked.Exchange(ref _vlcFrameUpdatePending, 0); }
-            }, System.Windows.Threading.DispatcherPriority.Background);
+                finally
+                {
+                    if (requestId == Volatile.Read(ref _backgroundRequestId))
+                        Interlocked.Exchange(ref _vlcFrameUpdatePending, 0);
+                }
+            }, System.Windows.Threading.DispatcherPriority.Render);
         }
 
-        private void VlcDisplay(IntPtr opaque, IntPtr picture)
+        private unsafe void CopyVlcFrame(WriteableBitmap bitmap)
         {
-            // Frame already committed in VlcUnlock
-        }
-
-        private void VlcCleanup(ref IntPtr opaque)
-        {
-            Interlocked.Exchange(ref _vlcFrameUpdatePending, 0);
-        }
-
-        private uint VlcFormat(ref IntPtr opaque, IntPtr chroma, ref uint width, ref uint height, ref uint pitches, ref uint lines)
-        {
-            if (_vlcStopping) return 0;
-            unsafe
+            var source = (byte*)_vlcReadyBuffer;
+            var destination = (byte*)bitmap.BackBuffer;
+            int rowBytes = bitmap.PixelWidth * 4;
+            int destinationStride = bitmap.BackBufferStride;
+            if (_vlcFrameStride == destinationStride)
             {
-                byte* c = (byte*)chroma.ToPointer();
-                c[0] = (byte)'R'; c[1] = (byte)'V'; c[2] = (byte)'3'; c[3] = (byte)'2';
+                int bytes = _vlcFrameStride * bitmap.PixelHeight;
+                Buffer.MemoryCopy(source, destination, bytes, bytes);
+                return;
             }
-            pitches = width * 4;
-            lines = height;
-
-            int w = (int)width, h = (int)height;
-            EnsureVlcFrameBuffers(w, h, (int)pitches);
-            Dispatcher.Invoke(() =>
-            {
-                _videoBitmap = new WriteableBitmap(w, h, 96, 96,
-                    System.Windows.Media.PixelFormats.Bgra32, null);
-                VideoFrameImage.Source = _videoBitmap;
-                VideoFrameImage.Opacity = 1;
-            });
-
-            Logger.Debug("VLC format: " + w + "x" + h + " BGRA", "BG");
-            return 1;
+            for (int row = 0; row < bitmap.PixelHeight; row++)
+                Buffer.MemoryCopy(source + row * _vlcFrameStride, destination + row * destinationStride, destinationStride, rowBytes);
         }
 
-        private void EnsureVlcFrameBuffers(int width, int height, int stride)
+        private uint VlcFormat(long requestId, IntPtr chroma, ref uint width, ref uint height, ref uint pitches, ref uint lines)
         {
-            var required = checked(stride * height);
+            if (_vlcStopping || requestId != Volatile.Read(ref _backgroundRequestId) || width == 0 || height == 0) return 0;
+            try
+            {
+                unsafe
+                {
+                    byte* c = (byte*)chroma.ToPointer();
+                    c[0] = (byte)'R'; c[1] = (byte)'V'; c[2] = (byte)'3'; c[3] = (byte)'2';
+                }
+                int w = checked((int)width), h = checked((int)height);
+                int stride = checked(w * 4 + 31) & ~31;
+                int rows = checked(h + 31) & ~31;
+                pitches = (uint)stride;
+                lines = (uint)rows;
+                EnsureVlcFrameBuffers(w, h, stride, rows);
+                Dispatcher.BeginInvoke(() =>
+                {
+                    if (_vlcStopping || requestId != Volatile.Read(ref _backgroundRequestId)) return;
+                    _videoBitmap = new WriteableBitmap(w, h, 96, 96, PixelFormats.Bgr32, null);
+                    VideoFrameImage.Source = _videoBitmap;
+                    VideoFrameImage.Opacity = 0;
+                    BackgroundImage.Opacity = 1;
+                }, System.Windows.Threading.DispatcherPriority.Render);
+
+                Logger.Debug("VLC memory output: " + w + "x" + h, "BG");
+                return 1;
+            }
+            catch (Exception ex)
+            {
+                Logger.Warn("VLC could not prepare the frame buffers: " + ex.Message, "BG");
+                return 0;
+            }
+        }
+
+        private unsafe void EnsureVlcFrameBuffers(int width, int height, int stride, int rows)
+        {
+            var required = checked(stride * rows);
             lock (_vlcBufferLock)
             {
+                if (_vlcWriteBuffer == IntPtr.Zero || _vlcReadyBuffer == IntPtr.Zero || _vlcBufferSize < required)
+                {
+                    var write = NativeMemory.AlignedAlloc((nuint)required, 32);
+                    void* ready;
+                    try { ready = NativeMemory.AlignedAlloc((nuint)required, 32); }
+                    catch { NativeMemory.AlignedFree(write); throw; }
+
+                    if (_vlcWriteBuffer != IntPtr.Zero) _retiredVlcBuffers.Add(_vlcWriteBuffer);
+                    if (_vlcReadyBuffer != IntPtr.Zero) _retiredVlcBuffers.Add(_vlcReadyBuffer);
+                    _vlcWriteBuffer = (IntPtr)write;
+                    _vlcReadyBuffer = (IntPtr)ready;
+                    _vlcBufferSize = required;
+                }
+
                 _vlcFrameWidth = width;
                 _vlcFrameHeight = height;
                 _vlcFrameStride = stride;
-                if (_vlcWriteBuffer != IntPtr.Zero && _vlcReadyBuffer != IntPtr.Zero && _vlcBufferSize >= required)
-                    return;
-
-                if (_vlcWriteBuffer != IntPtr.Zero) _retiredVlcBuffers.Add(_vlcWriteBuffer);
-                if (_vlcReadyBuffer != IntPtr.Zero) _retiredVlcBuffers.Add(_vlcReadyBuffer);
-
-                _vlcWriteBuffer = Marshal.AllocHGlobal(required);
-                _vlcReadyBuffer = Marshal.AllocHGlobal(required);
-                _vlcBufferSize = required;
-                unsafe
-                {
-                    new Span<byte>(_vlcWriteBuffer.ToPointer(), required).Clear();
-                    new Span<byte>(_vlcReadyBuffer.ToPointer(), required).Clear();
-                }
             }
         }
 
-        private void FreeVlcBuffers()
+        private unsafe void FreeVlcBuffers()
         {
             lock (_vlcBufferLock)
             {
-                if (_vlcWriteBuffer != IntPtr.Zero) Marshal.FreeHGlobal(_vlcWriteBuffer);
-                if (_vlcReadyBuffer != IntPtr.Zero) Marshal.FreeHGlobal(_vlcReadyBuffer);
+                NativeMemory.AlignedFree(_vlcWriteBuffer.ToPointer());
+                NativeMemory.AlignedFree(_vlcReadyBuffer.ToPointer());
                 foreach (var buffer in _retiredVlcBuffers)
-                    if (buffer != IntPtr.Zero) Marshal.FreeHGlobal(buffer);
+                    NativeMemory.AlignedFree(buffer.ToPointer());
                 _retiredVlcBuffers.Clear();
                 _vlcWriteBuffer = IntPtr.Zero;
                 _vlcReadyBuffer = IntPtr.Zero;
@@ -729,7 +821,8 @@ namespace GenShin_Launcher_Plus
             {
                 try
                 {
-                    if (_vlcPlayer != null && _libVLC != null && _lastVideoPath != null)
+                    if (ReferenceEquals(_vlcPlayer, sender) && _vlcPlayer != null && _libVLC != null
+                        && _lastVideoPath != null && !BackgroundShouldPause)
                     {
                         using var media = CreateVlcMedia(_libVLC, _lastVideoPath);
                         _vlcStopping = false;
@@ -745,18 +838,12 @@ namespace GenShin_Launcher_Plus
 
         private void VlcPlayer_Error(object? sender, EventArgs e)
         {
-            ReportBackgroundFailure("背景视频播放失败（VLC），已回退到静态背景。");
-            Dispatcher.BeginInvoke(() => { StopVideoPlayback(); ShowFallbackImage(); });
-        }
-
-        private void ShowFallbackImage()
-        {
-            if (!string.IsNullOrEmpty(_videoFallbackPath) && File.Exists(_videoFallbackPath))
+            Dispatcher.BeginInvoke(() =>
             {
-                var bmp = WebPHelper.LoadImage(_videoFallbackPath);
-                if (bmp != null) { BackgroundImage.Source = bmp; BackgroundImage.Opacity = 1; return; }
-            }
-            BackgroundImage.Opacity = 1;
+                if (!ReferenceEquals(_vlcPlayer, sender)) return;
+                StopVideoPlayback(detachState: false);
+                ReportBackgroundFailure("背景视频播放失败（VLC），已回退到静态背景。");
+            });
         }
 
     }

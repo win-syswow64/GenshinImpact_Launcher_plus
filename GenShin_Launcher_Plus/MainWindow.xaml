@@ -1,247 +1,225 @@
-﻿<Window x:Class="GenShin_Launcher_Plus.MainWindow"
-        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
-        mc:Ignorable="d"
-        d:Height="800" d:Width="1360"
-        MinWidth="980" MinHeight="620"
-        WindowStartupLocation="CenterScreen"
-        WindowStyle="None"
-        ResizeMode="CanResize"
-        AllowsTransparency="False"
-        Background="{StaticResource AppBackgroundBrush}"
-        Icon="/ICON.ico"
-        Title="{Binding Title}"
-        UseLayoutRounding="True"
-        SnapsToDevicePixels="True"
-        TextOptions.TextFormattingMode="Display"
-        TextOptions.TextRenderingMode="ClearType">
-    <shell:WindowChrome.WindowChrome><shell:WindowChrome CaptionHeight="0" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="0" UseAeroCaptionButtons="False"/></shell:WindowChrome.WindowChrome>
-
-    <Window.Resources>
+﻿<ui:FluentWindow x:Class="GenShin_Launcher_Plus.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+    xmlns:controls="clr-namespace:GenShin_Launcher_Plus.Controls"
+    Title="{Binding Title}" Icon="/ICON.ico" MinWidth="980" MinHeight="620"
+    Width="1360" Height="840" WindowStartupLocation="CenterScreen"
+    ExtendsContentIntoTitleBar="True" WindowBackdropType="Mica" WindowCornerPreference="Round"
+    Background="{StaticResource AppBackgroundBrush}" Foreground="{StaticResource TextFillBrush}"
+    FontFamily="{StaticResource DefaultFont}" UseLayoutRounding="True" SnapsToDevicePixels="True">
+    <ui:FluentWindow.Resources>
         <Style x:Key="GameTileItem" TargetType="ListBoxItem">
-            <Setter Property="Padding" Value="10,5"/><Setter Property="Margin" Value="2,0"/><Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem">
-                <Border x:Name="tile" Background="Transparent" CornerRadius="4" Padding="{TemplateBinding Padding}" Height="38">
-                    <Grid><ContentPresenter VerticalAlignment="Center"/><Border x:Name="indicator" Height="2" Background="{DynamicResource AccentBrush}" VerticalAlignment="Bottom" Margin="0,0,0,-4" Visibility="Collapsed"/></Grid>
-                </Border>
-                <ControlTemplate.Triggers>
-                    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="tile" Property="Background" Value="{StaticResource RailItemHoverBrush}"/></Trigger>
-                    <Trigger Property="IsSelected" Value="True"><Setter TargetName="tile" Property="Background" Value="{StaticResource RailItemActiveBrush}"/><Setter TargetName="indicator" Property="Visibility" Value="Visible"/></Trigger>
-                </ControlTemplate.Triggers>
-            </ControlTemplate></Setter.Value></Setter>
+            <Setter Property="Padding" Value="7,4"/>
+            <Setter Property="Margin" Value="2,0"/>
+            <Setter Property="Foreground" Value="{StaticResource TextFillSecondaryBrush}"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="Plate" Background="Transparent" CornerRadius="8" Padding="{TemplateBinding Padding}" BorderThickness="1" BorderBrush="Transparent">
+                            <ContentPresenter VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Plate" Property="Background" Value="#14FFFFFF"/>
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Plate" Property="Background" Value="#22FFFFFF"/>
+                                <Setter TargetName="Plate" Property="BorderBrush" Value="#2CFFFFFF"/>
+                                <Setter Property="Foreground" Value="White"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
-        <Style x:Key="CaptionButton" TargetType="Button" BasedOn="{StaticResource IconButton}"><Setter Property="Width" Value="36"/><Setter Property="Height" Value="32"/><Setter Property="FontSize" Value="11"/></Style>
-    </Window.Resources>
-    <Border x:Name="RootChrome" Background="{StaticResource AppBackgroundBrush}" BorderBrush="{StaticResource WindowStrokeBrush}" BorderThickness="1" ClipToBounds="True">
+        <Style x:Key="ShellNavigationItem" TargetType="ui:NavigationViewItem" BasedOn="{StaticResource {x:Type ui:NavigationViewItem}}">
+            <Setter Property="Template" Value="{StaticResource LeftCompactNavigationViewItemTemplate}"/>
+            <Setter Property="Margin" Value="0,2"/>
+            <Setter Property="Height" Value="42"/>
+            <Setter Property="IsPaneOpen" Value="{Binding IsSidebarExpanded}"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsSidebarExpanded}" Value="False">
+                    <Setter Property="Width" Value="40"/>
+                    <Setter Property="HorizontalAlignment" Value="Center"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+    </ui:FluentWindow.Resources>
+
+    <Border x:Name="RootChrome" CornerRadius="10" ClipToBounds="True" Background="{StaticResource AppBackgroundBrush}">
         <Grid x:Name="MainGrid">
-            <Image x:Name="BackgroundImage" Source="/Images/MainBackground.jpg" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/>
+            <Image x:Name="BackgroundImage" Source="/Images/FluentHero.jpg" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/>
             <MediaElement x:Name="BackgroundVideo" Stretch="UniformToFill" LoadedBehavior="Manual" UnloadedBehavior="Stop" IsMuted="True" Opacity="0" MediaOpened="MediaElement_Opened" MediaFailed="MediaElement_Failed" MediaEnded="MediaElement_Ended"/>
-            <Image x:Name="VideoFrameImage" Stretch="UniformToFill" Opacity="0"/><Image x:Name="VideoOverlayImage" Stretch="UniformToFill" Opacity="0"/>
-            <Rectangle IsHitTestVisible="False" Fill="{StaticResource ScrimVerticalBrush}"/>
-            <Grid><Grid.RowDefinitions><RowDefinition Height="48"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                <Border Background="{StaticResource TopBarGlassBrush}" MouseLeftButtonDown="TopBar_MouseLeftButtonDown">
-                    <Grid Margin="0,0,12,0"><Grid.ColumnDefinitions><ColumnDefinition Width="56"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                        <Button Style="{StaticResource IconButton}" Command="{Binding ToggleSidebarCommand}" Content="&#xE700;" ToolTip="折叠或展开导航" AutomationProperties.Name="折叠或展开导航" HorizontalAlignment="Center"/>
-<ListBox Grid.Column="1" ItemsSource="{Binding GameList}" SelectedIndex="{Binding SelectedGameIndex}"
-                                 Background="Transparent" BorderThickness="0"
-                                 HorizontalAlignment="Left" VerticalAlignment="Center"
-                                 ItemContainerStyle="{StaticResource GameTileItem}"
-                                 ScrollViewer.HorizontalScrollBarVisibility="Hidden" ScrollViewer.VerticalScrollBarVisibility="Disabled"
-                                 AutomationProperties.Name="切换游戏">
-                            <ListBox.ItemsPanel>
-                                <ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate>
-                            </ListBox.ItemsPanel>
-                            <ListBox.ItemTemplate>
-                                <DataTemplate>
-                                    <StackPanel Orientation="Horizontal">
-                                        <Image Width="24" Height="24" Source="{Binding IconPath}" Stretch="Uniform"
-                                               RenderOptions.BitmapScalingMode="HighQuality"
-                                               ToolTip="{Binding DisplayName}" AutomationProperties.Name="{Binding DisplayName}">
-                                            <Image.Style>
-                                                <Style TargetType="Image">
-                                                    <Setter Property="Opacity" Value="1"/>
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding IsInstalled}" Value="False">
-                                                            <Setter Property="Opacity" Value="0.38"/>
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </Image.Style>
-                                        </Image>
-                                        <TextBlock Text="{Binding DisplayName}" Foreground="{StaticResource TextFillBrush}"
-                                                   FontSize="12.5" FontWeight="SemiBold" VerticalAlignment="Center"
-                                                   Margin="10,0,8,0" MaxWidth="104" TextTrimming="CharacterEllipsis"
-                                                   Visibility="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}, Converter={StaticResource BoolToVis}}"/>
-                                    </StackPanel>
-                                </DataTemplate>
-                            </ListBox.ItemTemplate>
-                        </ListBox>
+            <Image x:Name="VideoFrameImage" Stretch="UniformToFill" Opacity="0"/>
+            <Image x:Name="VideoOverlayImage" Stretch="UniformToFill" Opacity="0"/>
+            <Rectangle Fill="{StaticResource HeroReadabilityBrush}" IsHitTestVisible="False"/>
+            <Rectangle Fill="{StaticResource HeroBottomBrush}" IsHitTestVisible="False"/>
 
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="52"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
 
-<StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                            <ComboBox ItemsSource="{Binding ServerDisplayNames}" SelectedIndex="{Binding SelectedServerIndex}"
-                                      Style="{StaticResource DarkComboBox}" MinWidth="116" Height="32" FontSize="12" Margin="0,0,10,0"/>
-                            <Button Style="{StaticResource CaptionButton}" Command="{Binding OpenQQGroupUrlCommand}"
-                                    ToolTip="交流社区" AutomationProperties.Name="交流社区" Content="&#xE8F2;"
-                                    Visibility="{Binding NavQQGroupVisible}"/>
-                            <Button Style="{StaticResource CaptionButton}" Command="{Binding OpenAboutCommand}"
-                                    ToolTip="关于启动器" AutomationProperties.Name="关于启动器" Content="&#xE946;"
-                                    Visibility="{Binding NavAboutVisible}"/>
-                            <Border Width="1" Height="18" Background="{StaticResource ControlStrokeDividerBrush}" Margin="7,0"/>
-                            <Button Style="{StaticResource CaptionButton}" Command="{Binding MainMinimizedCommand}"
-                                    ToolTip="{Binding languages.MinimizeToolTip}" AutomationProperties.Name="最小化" Content="&#xE921;"/>
-                            <Button Style="{StaticResource CaptionButton}" Command="{Binding MainMaximizedCommand}"
-                                    ToolTip="最大化或还原" AutomationProperties.Name="最大化或还原" Content="&#xE922;"/>
-                            <Button Style="{StaticResource CaptionButton}" Command="{Binding ExitProgramCommand}"
-                                    ToolTip="{Binding languages.CloseToolTip}" AutomationProperties.Name="关闭" Content="&#xE8BB;"/>
-                        </StackPanel>
-
-                    </Grid>
-                </Border>
-                <Grid Grid.Row="1"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                    <Border x:Name="Sidebar" Width="{Binding SidebarWidth}" Background="{StaticResource SidebarBrush}">
-                        <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                            <Border Height="8"/>
-<!-- Navigation rows -->
-                            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="8,4,8,4">
-                                <StackPanel>
-                                    <!-- 游戏概览 -->
-                                    <Button Command="{Binding NavigateHomeCommand}"
-                                            ToolTip="游戏概览" AutomationProperties.Name="游戏概览"
-                                            Tag="&#xE80F;">
-                                        <Button.Style>
-                                            <Style TargetType="Button" BasedOn="{StaticResource RailNavButton}">
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding CurrentSection}" Value="home">
-                                                        <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/><Setter Property="Background" Value="{StaticResource RailItemActiveBrush}"/>
-                                                        <Setter Property="Foreground" Value="{StaticResource TextFillBrush}"/>
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </Button.Style>
-                                        <TextBlock Text="游戏概览" VerticalAlignment="Center"
-                                                   Visibility="{Binding IsSidebarExpanded, Converter={StaticResource BoolToVis}}"/>
-                                    </Button>
-                                    <Border Height="1" Background="{StaticResource ControlStrokeDividerBrush}" Margin="10,7"/>
-
-                                    <!-- 抽卡与时长 -->
-                                    <Button Command="{Binding NavigateLibraryCommand}"
-                                            ToolTip="抽卡与时长" AutomationProperties.Name="抽卡与时长"
-                                            Tag="&#xE8F1;">
-                                        <Button.Style>
-                                            <Style TargetType="Button" BasedOn="{StaticResource RailNavButton}">
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding CurrentSection}" Value="library">
-                                                        <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/><Setter Property="Background" Value="{StaticResource RailItemActiveBrush}"/>
-                                                        <Setter Property="Foreground" Value="{StaticResource TextFillBrush}"/>
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </Button.Style>
-                                        <TextBlock Text="抽卡与时长" VerticalAlignment="Center"
-                                                   Visibility="{Binding IsSidebarExpanded, Converter={StaticResource BoolToVis}}"/>
-                                    </Button>
-                                    <!-- 游戏截图 -->
-                                    <Button x:Name="SidebarScreenshotButton" Command="{Binding OpenImagesDirectoryCommand}"
-                                            ToolTip="游戏截图" AutomationProperties.Name="游戏截图"
-                                            Tag="&#xE8B9;">
-                                        <Button.Style>
-                                            <Style TargetType="Button" BasedOn="{StaticResource RailNavButton}">
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding CurrentSection}" Value="screenshots">
-                                                        <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/><Setter Property="Background" Value="{StaticResource RailItemActiveBrush}"/>
-                                                        <Setter Property="Foreground" Value="{StaticResource TextFillBrush}"/>
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </Button.Style>
-                                        <TextBlock Text="游戏截图" VerticalAlignment="Center"
-                                                   Visibility="{Binding IsSidebarExpanded, Converter={StaticResource BoolToVis}}"/>
-                                    </Button>
-                                    <!-- 战绩与便笺 -->
-                                    <Button Command="{Binding NavigateFeaturesCommand}" CommandParameter="records"
-                                            ToolTip="战绩与便笺" AutomationProperties.Name="战绩与便笺"
-                                            Tag="&#xE9D2;">
-                                        <Button.Style>
-                                            <Style TargetType="Button" BasedOn="{StaticResource RailNavButton}">
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding CurrentSection}" Value="records">
-                                                        <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/><Setter Property="Background" Value="{StaticResource RailItemActiveBrush}"/>
-                                                        <Setter Property="Foreground" Value="{StaticResource TextFillBrush}"/>
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </Button.Style>
-                                        <TextBlock Text="战绩与便笺" VerticalAlignment="Center"
-                                                   Visibility="{Binding IsSidebarExpanded, Converter={StaticResource BoolToVis}}"/>
-                                    </Button>
-
-                                    <Border Height="1" Background="{StaticResource ControlStrokeDividerBrush}" Margin="10,7"/>
-
-                                    <!-- 千星奇域专用记录 -->
-                                    <Button x:Name="SidebarBeyondButton" Command="{Binding OpenFeatureCommand}" CommandParameter="beyond"
-                                            ToolTip="千星奇域" AutomationProperties.Name="千星奇域"
-                                            Visibility="{Binding CanShowBeyond, Converter={StaticResource BoolToVis}}" Tag="&#xE734;">
-                                        <Button.Style>
-                                            <Style TargetType="Button" BasedOn="{StaticResource RailNavButton}">
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding CurrentSection}" Value="beyond">
-                                                        <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/><Setter Property="Background" Value="{StaticResource RailItemActiveBrush}"/>
-                                                        <Setter Property="Foreground" Value="{StaticResource TextFillBrush}"/>
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </Button.Style>
-                                        <TextBlock Text="千星奇域" VerticalAlignment="Center"
-                                                   Visibility="{Binding IsSidebarExpanded, Converter={StaticResource BoolToVis}}"/>
-                                    </Button>
-                                </StackPanel>
-                            </ScrollViewer>
-
-
-                            <StackPanel Grid.Row="2" Margin="8,4,8,12">
-                                <Button Style="{StaticResource RailFooterButton}" Command="{Binding NavigateProgramSettingsCommand}" Tag="&#xE713;" ToolTip="程序设置" AutomationProperties.Name="程序设置">
-                                    <TextBlock Text="程序设置" Visibility="{Binding IsSidebarExpanded, Converter={StaticResource BoolToVis}}"/>
-                                </Button>
-                            </StackPanel>
-                        </Grid>
-                    </Border>
-                    <Grid Grid.Column="1"><Border x:Name="PageOverlay" Background="{StaticResource PageOverlayBrush}" Visibility="{Binding OverlayVisible}"/>
-                        <ContentControl x:Name="PageContent" Content="{Binding CurrentPage}"/>
-                    </Grid>
-                </Grid>
-<Border Grid.Row="2" Background="{StaticResource DockBrush}"
-                        BorderBrush="{StaticResource RailStrokeBrush}" BorderThickness="0,1,0,0" Padding="16,10"
-                        Visibility="{Binding ShowProgressPanel, Converter={StaticResource BoolToVis}}">
+                <!-- Minimal Starward-style top bar -->
+                <Border Background="{StaticResource TopBarGlassBrush}" BorderBrush="#12FFFFFF" BorderThickness="0,0,0,1" MouseLeftButtonDown="TopBar_MouseLeftButtonDown">
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="138"/>
                         </Grid.ColumnDefinitions>
-                        <Border Grid.Column="0" Width="32" Height="32" CornerRadius="8" Background="{StaticResource AccentTintBrush}"
-                                Margin="0,0,14,0" VerticalAlignment="Center">
-                            <TextBlock Text="&#xE896;" FontFamily="{StaticResource IconFont}" FontSize="15"
-                                       Foreground="{DynamicResource AccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-                        <StackPanel Grid.Column="1" Margin="0,0,16,0" VerticalAlignment="Center">
-                            <TextBlock Text="{Binding InstallStatusTitle}" Foreground="White" FontSize="12.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-                            <ProgressBar Style="{StaticResource AccentProgressBar}" Value="{Binding InstallService.ProgressPercent, Mode=OneWay}" Maximum="100" Height="4" Margin="0,7,0,0"/>
-                            <TextBlock Text="{Binding InstallDetailText}" Foreground="{StaticResource TextFillSecondaryBrush}" FontSize="10.5" Margin="0,6,0,0" TextTrimming="CharacterEllipsis"/>
-                        </StackPanel>
-                        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                            <Button Content="{Binding InstallControlText}" Command="{Binding ToggleInstallPauseCommand}"
-                                    IsEnabled="{Binding CanToggleInstallPause}" Style="{StaticResource SecondaryButton}" Padding="14,7" Margin="0,0,8,0"/>
-                            <Button Content="取消任务" Command="{Binding StopInstallCommand}" IsEnabled="{Binding CanStopInstall}" Style="{StaticResource SecondaryButton}" Padding="14,7" Margin="0,0,8,0" AutomationProperties.Name="取消当前下载任务"/>
-                            <Button Content="任务详情" Command="{Binding OpenInstallTaskDetailsCommand}" Style="{StaticResource PrimaryButton}" Padding="14,7" AutomationProperties.Name="查看下载任务详情"/>
-                        </StackPanel>
+
+                        <Grid Width="{Binding SidebarWidth}" Margin="0,0,4,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="56"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <ui:Button Style="{StaticResource FluentIconAction}" Command="{Binding ToggleSidebarCommand}" Icon="{ui:SymbolIcon Navigation24}"
+                                       HorizontalAlignment="Center" Width="40" Height="36" ToolTip="展开或收起导航" AutomationProperties.Name="展开或收起导航"/>
+                            <TextBlock Grid.Column="1" Text="原启 Plus" FontSize="14.5" FontWeight="SemiBold" VerticalAlignment="Center"
+                                       Visibility="{Binding IsSidebarExpanded, Converter={StaticResource BoolToVis}}"/>
+                        </Grid>
+
+                        <ListBox Grid.Column="1" ItemsSource="{Binding GameList}" SelectedIndex="{Binding SelectedGameIndex}" ItemContainerStyle="{StaticResource GameTileItem}"
+                                 Background="Transparent" BorderThickness="0" HorizontalAlignment="Left" VerticalAlignment="Center"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Hidden" ScrollViewer.VerticalScrollBarVisibility="Disabled" AutomationProperties.Name="切换游戏">
+                            <ListBox.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <StackPanel Orientation="Horizontal"/>
+                                </ItemsPanelTemplate>
+                            </ListBox.ItemsPanel>
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel Orientation="Horizontal">
+                                        <controls:RoundedClipBorder CornerRadius="7" Width="30" Height="30">
+                                            <Image Source="{Binding IconPath}" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality" ToolTip="{Binding DisplayName}" AutomationProperties.Name="{Binding DisplayName}"/>
+                                        </controls:RoundedClipBorder>
+                                        <TextBlock Text="{Binding DisplayName}" Margin="9,0,3,0" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center"
+                                                   MaxWidth="112" TextTrimming="CharacterEllipsis" Visibility="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}, Converter={StaticResource BoolToVis}}"/>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+
+                        <ui:Button Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                   Margin="8,0,4,0" Width="34" MinHeight="32" Padding="0"
+                                   Icon="{ui:SymbolIcon ArrowDownload24}" Style="{StaticResource FluentIconAction}"
+                                   Command="{Binding OpenInstallTaskDetailsCommand}" ToolTip="{Binding InstallStatusTitle}"
+                                   Visibility="{Binding ShowShellTaskIndicator, Converter={StaticResource BoolToVis}}"
+                                   AutomationProperties.Name="切换到后台任务"/>
+
+                        <ComboBox Grid.Column="3" ItemsSource="{Binding ServerDisplayNames}" SelectedIndex="{Binding SelectedServerIndex}" Style="{StaticResource DarkComboBox}"
+                                  MinWidth="132" Height="32" MinHeight="32" Padding="12,4,32,4" VerticalAlignment="Center" Margin="8,0,10,0" AutomationProperties.Name="选择游戏区服"/>
+
+                        <ui:TitleBar Grid.Column="4" Height="52" ForceShutdown="False" CloseWindowByDoubleClickOnIcon="False" ButtonsForeground="#DCDCDC" Foreground="#DCDCDC"/>
                     </Grid>
                 </Border>
+
+                <!-- Compact Left Rail + Workspace -->
+                <Grid Grid.Row="1">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+
+                    <Border x:Name="Sidebar" Width="{Binding SidebarWidth}" Background="{StaticResource SidebarBrush}" BorderBrush="{StaticResource RailStrokeBrush}" BorderThickness="0,0,1,0">
+                        <Grid Margin="8,10,8,12">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+                            <TextBlock Text="导航" FontSize="11" Foreground="{StaticResource TextFillTertiaryBrush}" Margin="14,4,0,8" Visibility="{Binding IsSidebarExpanded, Converter={StaticResource BoolToVis}}"/>
+                            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                <StackPanel>
+                                    <controls:NavigationActionItem Content="游戏概览" Icon="{ui:SymbolIcon Home24}" Command="{Binding NavigateHomeCommand}" ToolTip="游戏概览" AutomationProperties.Name="游戏概览">
+                                        <controls:NavigationActionItem.Style>
+                                            <Style TargetType="ui:NavigationViewItem" BasedOn="{StaticResource ShellNavigationItem}">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding CurrentSection}" Value="home"><Setter Property="IsActive" Value="True"/></DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </controls:NavigationActionItem.Style>
+                                    </controls:NavigationActionItem>
+                                    <controls:NavigationActionItem Content="抽卡与时长" Icon="{ui:SymbolIcon Library24}" Command="{Binding NavigateLibraryCommand}" ToolTip="抽卡与时长" AutomationProperties.Name="抽卡与时长">
+                                        <controls:NavigationActionItem.Style>
+                                            <Style TargetType="ui:NavigationViewItem" BasedOn="{StaticResource ShellNavigationItem}">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding CurrentSection}" Value="library"><Setter Property="IsActive" Value="True"/></DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </controls:NavigationActionItem.Style>
+                                    </controls:NavigationActionItem>
+                                    <controls:NavigationActionItem x:Name="SidebarScreenshotButton" Content="游戏截图" Icon="{ui:SymbolIcon Image24}" Command="{Binding OpenImagesDirectoryCommand}" ToolTip="游戏截图" AutomationProperties.Name="游戏截图">
+                                        <controls:NavigationActionItem.Style>
+                                            <Style TargetType="ui:NavigationViewItem" BasedOn="{StaticResource ShellNavigationItem}">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding CurrentSection}" Value="screenshots"><Setter Property="IsActive" Value="True"/></DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </controls:NavigationActionItem.Style>
+                                    </controls:NavigationActionItem>
+                                    <controls:NavigationActionItem Content="战绩与便笺" Icon="{ui:SymbolIcon DataBarVertical24}" Command="{Binding NavigateFeaturesCommand}" CommandParameter="records" ToolTip="战绩与便笺" AutomationProperties.Name="战绩与便笺">
+                                        <controls:NavigationActionItem.Style>
+                                            <Style TargetType="ui:NavigationViewItem" BasedOn="{StaticResource ShellNavigationItem}">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding CurrentSection}" Value="records"><Setter Property="IsActive" Value="True"/></DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </controls:NavigationActionItem.Style>
+                                    </controls:NavigationActionItem>
+                                    <controls:NavigationActionItem x:Name="SidebarBeyondButton" Content="千星奇域" Icon="{ui:SymbolIcon Star24}" Command="{Binding OpenFeatureCommand}" CommandParameter="beyond" ToolTip="千星奇域" AutomationProperties.Name="千星奇域" Visibility="{Binding CanShowBeyond, Converter={StaticResource BoolToVis}}">
+                                        <controls:NavigationActionItem.Style>
+                                            <Style TargetType="ui:NavigationViewItem" BasedOn="{StaticResource ShellNavigationItem}">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding CurrentSection}" Value="beyond"><Setter Property="IsActive" Value="True"/></DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </controls:NavigationActionItem.Style>
+                                    </controls:NavigationActionItem>
+                                    <controls:NavigationActionItem Content="工具箱" Icon="{ui:SymbolIcon Apps24}" Command="{Binding OpenFeatureCommand}" CommandParameter="feature-hub" ToolTip="全部功能与工具" AutomationProperties.Name="工具箱">
+                                        <controls:NavigationActionItem.Style>
+                                            <Style TargetType="ui:NavigationViewItem" BasedOn="{StaticResource ShellNavigationItem}">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding CurrentSection}" Value="tools"><Setter Property="IsActive" Value="True"/></DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </controls:NavigationActionItem.Style>
+                                    </controls:NavigationActionItem>
+                                </StackPanel>
+                            </ScrollViewer>
+                            <StackPanel Grid.Row="2">
+                                <Border Height="1" Background="{StaticResource ControlStrokeDividerBrush}" Margin="8,4,8,6"/>
+                                <controls:NavigationActionItem Content="程序设置" Icon="{ui:SymbolIcon Settings24}" Command="{Binding NavigateProgramSettingsCommand}" ToolTip="程序设置" AutomationProperties.Name="程序设置">
+                                    <controls:NavigationActionItem.Style>
+                                        <Style TargetType="ui:NavigationViewItem" BasedOn="{StaticResource ShellNavigationItem}">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding CurrentSection}" Value="app-settings"><Setter Property="IsActive" Value="True"/></DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </controls:NavigationActionItem.Style>
+                                </controls:NavigationActionItem>
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,6,0,0" Visibility="{Binding IsSidebarExpanded, Converter={StaticResource BoolToVis}}">
+                                    <ui:Button Style="{StaticResource FluentIconAction}" Icon="{ui:SymbolIcon Chat24}" Command="{Binding OpenQQGroupUrlCommand}" ToolTip="交流社区" AutomationProperties.Name="交流社区" Visibility="{Binding NavQQGroupVisible}"/>
+                                    <ui:Button Style="{StaticResource FluentIconAction}" Icon="{ui:SymbolIcon Info24}" Command="{Binding OpenAboutCommand}" ToolTip="关于启动器" AutomationProperties.Name="关于启动器" Visibility="{Binding NavAboutVisible}"/>
+                                </StackPanel>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+
+                    <Grid Grid.Column="1">
+                        <Border x:Name="PageOverlay" Background="{StaticResource PageOverlayBrush}" Visibility="{Binding OverlayVisible}"/>
+                        <ContentControl x:Name="PageContent" Content="{Binding CurrentPage}"/>
+                    </Grid>
+                </Grid>
 
             </Grid>
         </Grid>
     </Border>
-</Window>
+</ui:FluentWindow>

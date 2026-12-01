@@ -148,10 +148,13 @@ public sealed class GraphicsViewModel : ObservableObject
         set
         {
             if (!SetProperty(ref _enableDx12, value)) return;
+            _dxPreferenceEdited = true;
             OnPropertyChanged(nameof(DX12Visible));
             OnPropertyChanged(nameof(DX12StatusText));
         }
     }
+
+    private bool _dxPreferenceEdited;
 
     public bool EnableHDR
     {
@@ -181,8 +184,7 @@ public sealed class GraphicsViewModel : ObservableObject
     public bool ResolutionVisible => Capabilities.HasFlag(GameSettingCapability.Resolution);
     public bool FpsVisible => Capabilities.HasFlag(GameSettingCapability.Fps);
     public bool HDRVisible => Capabilities.HasFlag(GameSettingCapability.GenshinHdr);
-    public bool DX12Visible => EnableDX12 || (_dxConfig is not null &&
-        (_dxConfig.EnableDXSwitch || _dxConfig.ForceEnable || _dxConfig.UseDX12ByDefault));
+    public bool DX12Visible => EnableDX12 || _dxConfig?.SupportsDX12 == true;
     public string DX12StatusText => _dxConfig is null
         ? (EnableDX12 ? "已保存 DX12 选项，但暂时无法获取官方能力配置。" : "暂未获取到 DX12 能力配置。")
         : DX12Visible ? "当前游戏或 GPU 支持 DX12 启动参数。" : "当前游戏或 GPU 不支持 DX12。";
@@ -270,7 +272,7 @@ public sealed class GraphicsViewModel : ObservableObject
 
             if (errors.Count > 0) throw new InvalidDataException(string.Join("\n", errors.Distinct()));
 
-            _session.Data.SetEnableDX12(biz.Value, EnableDX12);
+            if (_dxPreferenceEdited) _session.Data.SetEnableDX12(biz.Value, EnableDX12);
             _session.Data.SetLaunchArguments(biz.Value, arguments);
             _session.Data.SetStartGameWithCommandShell(biz.Value, UseCommandShell);
             _profiles.Write(biz, HudAccent);
@@ -317,7 +319,9 @@ public sealed class GraphicsViewModel : ObservableObject
         HudAccent = profile.HudAccent;
         CustomArguments = _session.Data.GetLaunchArguments(biz.Value);
         UseCommandShell = _session.Data.GetStartGameWithCommandShell(biz.Value);
-        EnableDX12 = _session.Data.GetEnableDX12(biz.Value);
+        _dxConfig = null;
+        _dxPreferenceEdited = false;
+        SetProperty(ref _enableDx12, _session.Data.GetEnableDX12(biz.Value), nameof(EnableDX12));
 
         SelectedResolution = Resolutions.FirstOrDefault(x => x.Width == resolution.Width && x.Height == resolution.Height)
             ?? Resolutions.First(x => x.Id == "custom");
@@ -342,7 +346,14 @@ public sealed class GraphicsViewModel : ObservableObject
     private async Task RefreshDxConfigCoreAsync(CancellationToken ct)
     {
         var biz = SelectedGame?.Biz ?? _activeBiz();
-        _dxConfig = await _dxConfigLoader(biz, ct);
+        var config = await _dxConfigLoader(biz, ct);
+        if (ct.IsCancellationRequested || (SelectedGame?.Biz ?? _activeBiz()).Value != biz.Value) return;
+        _dxConfig = config;
+        if (!_dxPreferenceEdited)
+        {
+            bool? preference = _session.Data.GetDX12Preference(biz.Value);
+            SetProperty(ref _enableDx12, preference ?? config?.UseDX12ByDefault == true, nameof(EnableDX12));
+        }
         OnPropertyChanged(nameof(DX12Visible));
         OnPropertyChanged(nameof(DX12StatusText));
     }

@@ -66,6 +66,7 @@ public partial class GameInstallService : INotifyPropertyChanged
         get => _state;
         set
         {
+            if (_state == value) return;
             _state = value;
             OnPropertyChanged();
             OnPropertyChanged(nameof(IsInstalling));
@@ -83,6 +84,7 @@ public partial class GameInstallService : INotifyPropertyChanged
         get => _statusText;
         set
         {
+            if (_statusText == value) return;
             _statusText = value;
             OnPropertyChanged();
             _activeLease?.SetState(ToCoordinatedState(State), value, _progressPercent);
@@ -95,7 +97,9 @@ public partial class GameInstallService : INotifyPropertyChanged
         get => _progressPercent;
         set
         {
-            _progressPercent = Math.Clamp(value, 0, 100);
+            value = Math.Clamp(value, 0, 100);
+            if (_progressPercent == value) return;
+            _progressPercent = value;
             OnPropertyChanged();
             ProgressText = $"{_progressPercent:F0}%";
             _activeLease?.SetState(ToCoordinatedState(State), _statusText, _progressPercent);
@@ -103,16 +107,22 @@ public partial class GameInstallService : INotifyPropertyChanged
     }
 
     private string _progressText = "0%";
-    public string ProgressText { get => _progressText; set { _progressText = value; OnPropertyChanged(); } }
+    public string ProgressText { get => _progressText; set { if (_progressText == value) return; _progressText = value; OnPropertyChanged(); } }
 
     private string _downloadSpeedText = "";
-    public string DownloadSpeedText { get => _downloadSpeedText; set { _downloadSpeedText = value; OnPropertyChanged(); } }
+    public string DownloadSpeedText { get => _downloadSpeedText; set { if (_downloadSpeedText == value) return; _downloadSpeedText = value; OnPropertyChanged(); } }
 
     private string _bytesProgressText = "";
-    public string BytesProgressText { get => _bytesProgressText; set { _bytesProgressText = value; OnPropertyChanged(); } }
+    public string BytesProgressText { get => _bytesProgressText; set { if (_bytesProgressText == value) return; _bytesProgressText = value; OnPropertyChanged(); } }
 
     private string _remainingTimeText = "";
-    public string RemainingTimeText { get => _remainingTimeText; set { _remainingTimeText = value; OnPropertyChanged(); } }
+    public string RemainingTimeText { get => _remainingTimeText; set { if (_remainingTimeText == value) return; _remainingTimeText = value; OnPropertyChanged(); } }
+
+    public bool IsGameResourcePaused => IsInstalling && Runtime.ResourceWork.IsPaused;
+    public string TransferDetail => State == GameInstallState.Downloading && !IsGameResourcePaused
+        ? string.Join(" · ", new[] { BytesProgressText, DownloadSpeedText,
+            string.IsNullOrEmpty(RemainingTimeText) ? "" : $"剩余 {RemainingTimeText}" }.Where(text => text.Length > 0))
+        : "";
 
     private long _totalBytes;
     public long TotalBytes { get => _totalBytes; set { _totalBytes = value; OnPropertyChanged(); } }
@@ -202,10 +212,12 @@ public partial class GameInstallService : INotifyPropertyChanged
         _speedBytesAccumulator = 0;
         _smoothedBytesPerSecond = 0;
         _lastSpeedTickMs = Environment.TickCount64;
-        ProgressPercent = 0;
-        DownloadSpeedText = "0 KB/s";
-        BytesProgressText = $"{FormatBytes(Volatile.Read(ref _downloadedBytes))} / {FormatBytes(Volatile.Read(ref _totalBytes))}";
-        RemainingTimeText = "--:--:--";
+        var initialTotal = Volatile.Read(ref _totalBytes);
+        var initialDone = Volatile.Read(ref _downloadedBytes);
+        ProgressPercent = initialTotal > 0 ? (double)initialDone / initialTotal * 100 : 0;
+        DownloadSpeedText = "";
+        BytesProgressText = initialTotal > 0 ? $"{FormatBytes(initialDone)} / {FormatBytes(initialTotal)}" : "";
+        RemainingTimeText = "";
         _speedTimer?.Dispose();
         _speedTimer = new Timer(_ =>
         {
@@ -219,9 +231,11 @@ public partial class GameInstallService : INotifyPropertyChanged
                         _smoothedBytesPerSecond = _smoothedBytesPerSecond <= 0 ? speed : _smoothedBytesPerSecond * 0.7 + speed * 0.3;
                     var downloaded = Volatile.Read(ref _downloadedBytes);
                     var total = Volatile.Read(ref _totalBytes);
-                    DownloadSpeedText = speed > 0 ? FormatSpeed(speed) : "0 KB/s";
-                    BytesProgressText = $"{FormatBytes(downloaded)} / {FormatBytes(total)}";
-                    RemainingTimeText = FormatRemainingTime(total - downloaded, _smoothedBytesPerSecond);
+                    if (total > 0) ProgressPercent = (double)downloaded / total * 100;
+                    var transferring = speed > 0 && total > 0 && !Runtime.ResourceWork.IsPaused;
+                    DownloadSpeedText = transferring ? FormatSpeed(speed) : "";
+                    BytesProgressText = total > 0 ? $"{FormatBytes(Math.Clamp(downloaded, 0, total))} / {FormatBytes(total)}" : "";
+                    RemainingTimeText = transferring ? FormatRemainingTime(total - downloaded, _smoothedBytesPerSecond) : "";
                     _lastSpeedTickMs = now;
                 }
             }
@@ -233,23 +247,27 @@ public partial class GameInstallService : INotifyPropertyChanged
     {
         _speedTimer?.Dispose();
         _speedTimer = null;
-        DownloadSpeedText = "- KB/s";
-        RemainingTimeText = "--:--:--";
+        DownloadSpeedText = "";
+        RemainingTimeText = "";
     }
 
     private void ReportBytes(long n)
     {
-        var downloaded = Interlocked.Add(ref _downloadedBytes, n);
+        ReportReusedBytes(n);
         Interlocked.Add(ref _speedBytesAccumulator, n);
-        var total = Volatile.Read(ref _totalBytes);
-        if (total > 0)
-            ProgressPercent = Math.Min(100, (double)downloaded / total * 100);
     }
+
+    private void ReportReusedBytes(long n) => Interlocked.Add(ref _downloadedBytes, n);
 
     private void BeginOperation(GameInstallOperation operation, string gameBiz, string installPath)
     {
         _stopRequested = false;
         ReuseSummary = "";
+        _totalBytes = 0;
+        _downloadedBytes = 0;
+        StopSpeedTracking();
+        BytesProgressText = "";
+        ProgressPercent = 0;
         Operation = operation;
         if (operation == GameInstallOperation.Verify)
             LastVerification = null;
@@ -332,7 +350,7 @@ public partial class GameInstallService : INotifyPropertyChanged
         _ => CoordinatedTaskState.Preparing,
     };
 
-    private void ApplyResourceBlacklist(ChunkDownloadPlan plan)
+    private ResourceBlacklistOptions GetResourceBlacklistOptions(string installPath)
     {
         var path = _session.Data.ResourceBlacklistPath;
         var official = _activeGameConfig?.BlacklistDirectory;
@@ -340,7 +358,7 @@ public partial class GameInstallService : INotifyPropertyChanged
         {
             path = Path.IsPathRooted(official)
                 ? official
-                : Path.Combine(plan.InstallPath, official);
+                : Path.Combine(installPath, official);
             if (Directory.Exists(path))
             {
                 try
@@ -357,11 +375,16 @@ public partial class GameInstallService : INotifyPropertyChanged
         }
         if (string.IsNullOrWhiteSpace(path))
             path = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Config", "resource_blacklist.txt");
-        var removed = ResourceBlacklistService.Apply(plan, new ResourceBlacklistOptions
+        return new ResourceBlacklistOptions
         {
             Enabled = _session.Data.EnableResourceBlacklist || _activeGameConfig?.EnableResourceBlacklist == true,
             FilePath = path,
-        });
+        };
+    }
+
+    private void ApplyResourceBlacklist(ChunkDownloadPlan plan)
+    {
+        var removed = ResourceBlacklistService.Apply(plan, GetResourceBlacklistOptions(plan.InstallPath));
         if (removed > 0)
             Logger.Info($"Resource blacklist skipped {removed} manifest files.", "Install");
     }
@@ -527,34 +550,34 @@ public partial class GameInstallService : INotifyPropertyChanged
             }
 
             Directory.CreateDirectory(installPath);
+            var branchRequest = HoYoPlayApiService.GetGameBranchAsync(gameBiz, token);
             var preferredMode = await ResolvePreferredDownloadModeAsync(gameBiz, token);
-            if (preferredMode == GameDownloadMode.CompressedPackage &&
-                await InstallViaPackageModeAsync(gameBiz, installPath, token))
+            var branch = await branchRequest;
+            if (branch?.Main == null)
             {
-                return;
-            }
-            if (preferredMode == GameDownloadMode.SingleFile &&
-                await InstallViaSingleFileModeAsync(gameBiz, installPath, false, token))
-            {
+                if (preferredMode == GameDownloadMode.SingleFile &&
+                    await InstallViaSingleFileModeAsync(gameBiz, installPath, false, token)) return;
+                if (await InstallViaPackageModeAsync(gameBiz, installPath, token)) return;
+                State = GameInstallState.Error;
+                ErrorText = "无法获取版本信息";
                 return;
             }
             string? hardLinkPath = FindHardLinkSource(gameBiz, installPath);
-            var hardLinkAudioFields = GetAudioManifestFields(gameBiz, hardLinkPath);
+            var hardLinkAudioFields = GetAudioManifestFields(gameBiz, installPath);
+            if (hardLinkAudioFields.Count == 0 && !_session.Data.HasSelectedAudioLanguages(gameBiz))
+                hardLinkAudioFields.UnionWith(GetInstalledAudioManifestFields(hardLinkPath));
             if (hardLinkAudioFields.Count > 0)
                 Logger.Info($"Audio manifests selected for hard-link: {string.Join(", ", hardLinkAudioFields)}", "Install");
-            else if (hardLinkPath != null)
-                Logger.Info("Audio manifests selected for hard-link: all (audio directory scan found none)", "Install");
 
             // 1. Branch info
-            var branch = await HoYoPlayApiService.GetGameBranchAsync(gameBiz, token);
-            if (branch?.Main == null) { State = GameInstallState.Error; ErrorText = "无法获取版本信息"; return; }
             _activeLease?.SetVersions(GameStateService.GetLocalVersion(installPath)?.ToString(), branch.Main.Tag);
 
             // 2. Resolve chunk plan (this downloads + parses manifest, ~20s)
+            var selection = await SophonResourceSelection.ReadAsync(branch.Main, installPath, _activeGameConfig, token);
             var plan = await HoYoPlayApiService.ResolveChunkDownloadPlanAsync(gameBiz, branch.Main, installPath, "",
                 status => { StatusText = status; Logger.Debug(status, "Install"); }, token,
                 includeAudioManifests: hardLinkAudioFields.Count > 0,
-                audioManifestFields: hardLinkAudioFields.Count > 0 ? hardLinkAudioFields : null);
+                audioManifestFields: hardLinkAudioFields, selection: selection);
             if (plan == null || plan.Files.Count == 0)
             {
                 Logger.Warn("Chunk plan null, package fallback", "Install");
@@ -599,14 +622,7 @@ public partial class GameInstallService : INotifyPropertyChanged
             }
 
             var remainingFiles = plan.Files.Where(f => !f.IsFinished).ToList();
-            var deferredAudioFiles = remainingFiles.Where(f => HoYoPlayApiService.IsAudioManifest(f.ManifestField)).ToList();
-            if (deferredAudioFiles.Count > 0)
-            {
-                long deferredBytes = deferredAudioFiles.Sum(f => f.Chunks.Sum(c => c.CompressedSize));
-                Logger.Info($"Deferred audio files after hard-link: {deferredAudioFiles.Count} files, {FormatBytes(deferredBytes)}", "Install");
-            }
-
-            var toDownload = remainingFiles.Where(f => !HoYoPlayApiService.IsAudioManifest(f.ManifestField)).ToList();
+            var toDownload = remainingFiles;
             InstallSpaceService.EnsureEnough(InstallSpaceService.EstimateChunkRemainder(plan));
             long remainingBytes = toDownload.Sum(f => f.Chunks.Sum(c => c.CompressedSize));
             int skippedCount = localMatched + hardLinked;
@@ -616,9 +632,9 @@ public partial class GameInstallService : INotifyPropertyChanged
                 State = GameInstallState.Verifying; StatusText = "正在写入配置...";
                 var sdkVersion = await DownloadGameChannelSdkAsync(gameBiz, installPath, token);
                 await CleanupObsoleteResourcesAsync(plan, null, token);
-                SetGameConfigIni(gameBiz, installPath, plan.Version, sdkVersion);
+                await CommitGameVersionAsync(gameBiz, installPath, plan.Version, sdkVersion, plan.Files.Select(file => file.ManifestField), token);
                 State = GameInstallState.Finished;
-                StatusText = deferredAudioFiles.Count > 0 ? "安装完成，部分语音包可在设置中补装" : "安装完成";
+                StatusText = "安装完成";
                 ProgressPercent = 100;
                 Logger.Info($"Install complete (all skipped): local={localMatched} hardlink={hardLinked}", "Install");
                 return;
@@ -648,10 +664,10 @@ public partial class GameInstallService : INotifyPropertyChanged
             State = GameInstallState.Verifying; StatusText = "正在写入配置...";
             var finalSdkVersion = await DownloadGameChannelSdkAsync(gameBiz, installPath, token);
             await CleanupObsoleteResourcesAsync(plan, null, token);
-            SetGameConfigIni(gameBiz, installPath, plan.Version, finalSdkVersion);
+            await CommitGameVersionAsync(gameBiz, installPath, plan.Version, finalSdkVersion, plan.Files.Select(file => file.ManifestField), token);
             CleanupTempFiles(installPath);
             State = GameInstallState.Finished;
-            StatusText = deferredAudioFiles.Count > 0 ? "安装完成，部分语音包可在设置中补装" : "安装完成";
+            StatusText = "安装完成";
             ProgressPercent = 100;
             Logger.Info($"Install: local={localMatched} hardlink={hardLinked} downloaded={dlDone} total={plan.TotalFiles}", "Install");
         }
@@ -678,82 +694,98 @@ public partial class GameInstallService : INotifyPropertyChanged
 
         try
         {
+            var branchRequest = HoYoPlayApiService.GetGameBranchAsync(gameBiz, token);
             var preferredMode = await ResolvePreferredDownloadModeAsync(gameBiz, token);
-            if (preferredMode == GameDownloadMode.CompressedPackage &&
-                await InstallViaPackageModeAsync(gameBiz, installPath, token))
+            var branch = await branchRequest;
+            if (branch?.Main == null)
             {
+                if (preferredMode == GameDownloadMode.SingleFile &&
+                    await InstallViaSingleFileModeAsync(gameBiz, installPath, false, token)) return;
+                if (await InstallViaPackageModeAsync(gameBiz, installPath, token)) return;
+                State = GameInstallState.Error;
+                ErrorText = "无法获取版本信息";
                 return;
             }
-            if (preferredMode == GameDownloadMode.SingleFile &&
-                await InstallViaSingleFileModeAsync(gameBiz, installPath, false, token))
-            {
-                return;
-            }
-            var localVersion = await GameStateService.GetLocalVersionAsync(gameBiz, installPath, token);
-            var branch = await HoYoPlayApiService.GetGameBranchAsync(gameBiz, token);
-            if (branch?.Main == null) { State = GameInstallState.Error; ErrorText = "无法获取版本信息"; return; }
-
-            var plan = await HoYoPlayApiService.ResolveChunkDownloadPlanAsync(gameBiz, branch.Main, installPath, localVersion?.ToString() ?? "",
-                status => { StatusText = status; Logger.Debug(status, "Update"); }, token,
-                includeAudioManifests: GetAudioManifestFields(gameBiz, installPath).Count > 0,
-                audioManifestFields: GetAudioManifestFields(gameBiz, installPath));
-            if (plan == null || plan.Files.Count == 0)
-                throw new IOException("无法获取更新清单，请稍后重试。");
-            _activeLease?.SetVersions(localVersion?.ToString(), plan.Version);
-            ApplyResourceBlacklist(plan);
-            InstallSpaceService.EnsureEnough(InstallSpaceService.Estimate(
-                installPath, plan.TotalBytes, plan.TotalUncompressedBytes));
-
-            StatusText = $"已解析 {plan.TotalFiles} 个文件";
-            await Task.Yield(); // let UI repaint
-            int localMatched = await MarkLocalFilesAsync(plan, installPath, token);
-            Logger.Info($"Update: {localMatched}/{plan.TotalFiles} files unchanged", "Install");
-            await ReuseInstalledServersAsync(plan, token);
-            var patches = await RunPatchesAsync(branch.Main, localVersion?.ToString() ?? "", plan, false, token);
-            StatusText = $"本地文件匹配: {localMatched}/{plan.TotalFiles}";
-            await Task.Yield();
-
-            var toDownload = plan.Files.Where(f => !f.IsFinished).ToList();
-            long remainingBytes = toDownload.Sum(f => f.Chunks.Sum(c => c.CompressedSize));
-
-            if (toDownload.Count == 0)
-            {
-                var sdkVersion = await DownloadGameChannelSdkAsync(gameBiz, installPath, token);
-                await CleanupObsoleteResourcesAsync(plan, patches.Deletes, token);
-                SetGameConfigIni(gameBiz, installPath, plan.Version, sdkVersion);
-                CleanupTempFiles(installPath);
-                State = GameInstallState.Finished;
-                StatusText = "已是最新";
-                ProgressPercent = 100;
-                return;
-            }
-
-            State = GameInstallState.Downloading;
-            _totalBytes = remainingBytes; _downloadedBytes = 0;
-            StatusText = $"正在更新 {toDownload.Count} 个文件 ({FormatBytes(remainingBytes)})...";
-            StartSpeedTracking();
-
-            int dlDone = 0;
-            await RunParallelWithCancelAsync(toDownload, token, async (file, ct2) =>
-            {
-                var httpClient = _httpClients[Environment.CurrentManagedThreadId % _httpClients.Length];
-                await DownloadChunksToFileAsync(httpClient, file, ct2);
-                file.IsFinished = true;
-                Interlocked.Increment(ref dlDone);
-            });
-
-            if (token.IsCancellationRequested) { State = _stopRequested ? GameInstallState.Stopped : GameInstallState.Paused; StatusText = _stopRequested ? "已停止" : "已暂停"; StopSpeedTracking(); return; }
-
-            StopSpeedTracking();
-            var finalSdkVersion = await DownloadGameChannelSdkAsync(gameBiz, installPath, token);
-            await CleanupObsoleteResourcesAsync(plan, patches.Deletes, token);
-            SetGameConfigIni(gameBiz, installPath, plan.Version, finalSdkVersion);
-            CleanupTempFiles(installPath);
-            State = GameInstallState.Finished; StatusText = "更新完成"; ProgressPercent = 100;
+            await ApplySophonUpdateAsync(gameBiz, installPath, branch.Main, token);
         }
         catch (OperationCanceledException) { State = _stopRequested ? GameInstallState.Stopped : GameInstallState.Paused; StatusText = _stopRequested ? "已停止" : "已暂停"; StopSpeedTracking(); }
         catch (Exception ex) { Logger.Error($"Update failed: {ex}", "Install"); State = GameInstallState.Error; ErrorText = ex.Message; StopSpeedTracking(); }
         finally { CleanupCancelledDownload(ownsLease: true); }
+    }
+
+    internal async Task ApplySophonUpdateAsync(string gameBiz, string installPath, GameBranchPackageInfo releasedBranch,
+        CancellationToken token)
+    {
+        State = GameInstallState.Preparing;
+        _activeGameConfig ??= await HoYoPlayApiService.GetGameConfigAsync(gameBiz, token);
+        var localVersion = await GameStateService.GetLocalVersionAsync(gameBiz, installPath, token);
+
+        var audioFields = GetAudioManifestFields(gameBiz, installPath);
+        var selection = await SophonResourceSelection.ReadAsync(releasedBranch, installPath, _activeGameConfig, token);
+        var plan = await HoYoPlayApiService.ResolveChunkDownloadPlanAsync(gameBiz, releasedBranch, installPath, localVersion?.ToString() ?? "",
+            status => { StatusText = status; Logger.Debug(status, "Update"); }, token,
+            includeAudioManifests: audioFields.Count > 0,
+            audioManifestFields: audioFields, selection: selection);
+        if (plan == null || plan.Files.Count == 0)
+            throw new IOException("无法获取更新清单，请稍后重试。");
+        _activeLease?.SetVersions(localVersion?.ToString(), plan.Version);
+        ApplyResourceBlacklist(plan);
+        StatusText = $"已解析 {plan.TotalFiles} 个文件";
+        await Task.Yield(); // let UI repaint
+        int localMatched = await MarkLocalFilesAsync(plan, installPath, token);
+        Logger.Info($"Update: {localMatched}/{plan.TotalFiles} files unchanged", "Install");
+        var patchResult = await RunPatchesAsync(releasedBranch, localVersion?.ToString() ?? "", plan, token);
+        await ReuseInstalledServersAsync(plan, token, includeFinished: false);
+        StatusText = $"本地文件匹配: {localMatched}/{plan.TotalFiles}";
+        await Task.Yield();
+
+        var toDownload = plan.Files.Where(f => !f.IsFinished).ToList();
+        InstallSpaceService.EnsureEnough(InstallSpaceService.EstimateChunkRemainder(plan));
+        long remainingBytes = toDownload.Sum(f => f.Chunks.Sum(c => c.CompressedSize));
+
+        if (toDownload.Count == 0)
+        {
+            var sdkVersion = await DownloadGameChannelSdkAsync(gameBiz, installPath, token);
+            await CleanupObsoleteResourcesAsync(plan, patchResult.ObsoleteFiles, token);
+            await CommitGameVersionAsync(gameBiz, installPath, plan.Version, sdkVersion, plan.Files.Select(file => file.ManifestField), token);
+            FinishSophonUpdate(installPath, plan.Version, patchResult.ConsumedContainers,
+                localVersion?.ToString() == plan.Version ? "已是最新" : "更新完成");
+            return;
+        }
+
+        State = GameInstallState.Downloading;
+        _totalBytes = remainingBytes; _downloadedBytes = 0;
+        StatusText = $"正在更新 {toDownload.Count} 个文件 ({FormatBytes(remainingBytes)})...";
+        StartSpeedTracking();
+
+        int dlDone = 0;
+        await RunParallelWithCancelAsync(toDownload, token, async (file, ct2) =>
+        {
+            var httpClient = _httpClients[Environment.CurrentManagedThreadId % _httpClients.Length];
+            await DownloadChunksToFileAsync(httpClient, file, ct2);
+            file.IsFinished = true;
+            Interlocked.Increment(ref dlDone);
+        });
+
+        if (token.IsCancellationRequested) { State = _stopRequested ? GameInstallState.Stopped : GameInstallState.Paused; StatusText = _stopRequested ? "已停止" : "已暂停"; StopSpeedTracking(); return; }
+
+        StopSpeedTracking();
+        var finalSdkVersion = await DownloadGameChannelSdkAsync(gameBiz, installPath, token);
+        await CleanupObsoleteResourcesAsync(plan, patchResult.ObsoleteFiles, token);
+        await CommitGameVersionAsync(gameBiz, installPath, plan.Version, finalSdkVersion, plan.Files.Select(file => file.ManifestField), token);
+        FinishSophonUpdate(installPath, plan.Version, patchResult.ConsumedContainers, "更新完成");
+    }
+
+    private void FinishSophonUpdate(string installPath, string version, IEnumerable<string> consumedContainers, string status)
+    {
+        SophonPatchService.RemoveConsumedContainers(installPath, consumedContainers);
+        var marker = PredownloadMarkerService.TryRead(installPath);
+        if (string.Equals(marker?.TargetVersion, version, StringComparison.OrdinalIgnoreCase))
+            TryDeleteFile(PredownloadMarkerService.GetMarkerPath(installPath));
+        CleanupTempFiles(installPath);
+        State = GameInstallState.Finished;
+        StatusText = status;
+        ProgressPercent = 100;
     }
 
     // ================================================
@@ -768,76 +800,106 @@ public partial class GameInstallService : INotifyPropertyChanged
         _cts?.Dispose();
         _cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var token = _cts.Token;
-        State = GameInstallState.Downloading;
+        State = GameInstallState.Preparing;
         StatusText = "正在获取预下载信息...";
         ErrorText = "";
 
         try
         {
+            var branchRequest = HoYoPlayApiService.GetGameBranchAsync(gameBiz, token);
             var preferredMode = await ResolvePreferredDownloadModeAsync(gameBiz, token);
-            if (preferredMode is GameDownloadMode.CompressedPackage or GameDownloadMode.SingleFile)
+            var branch = await branchRequest;
+            if (branch?.PreDownload == null)
             {
-                if (preferredMode == GameDownloadMode.SingleFile &&
-                    await InstallViaSingleFileModeAsync(gameBiz, installPath, true, token))
-                    return;
-                if (preferredMode == GameDownloadMode.CompressedPackage)
+                if (branch?.Main == null)
                 {
-                    if (await PreDownloadViaPackageModeAsync(gameBiz, installPath, token))
-                        return;
+                    if (preferredMode == GameDownloadMode.SingleFile &&
+                        await InstallViaSingleFileModeAsync(gameBiz, installPath, true, token)) return;
+                    if (await PreDownloadViaPackageModeAsync(gameBiz, installPath, token)) return;
                 }
+                State = GameInstallState.Error;
+                ErrorText = "无可预下载内容";
+                return;
             }
-            var branch = await HoYoPlayApiService.GetGameBranchAsync(gameBiz, token);
-            if (branch?.PreDownload == null) { State = GameInstallState.Error; ErrorText = "无可预下载内容"; return; }
 
             var localVersion = await GameStateService.GetLocalVersionAsync(gameBiz, installPath, token);
+            var sourceTag = localVersion?.ToString() ?? "";
+            var target = branch.PreDownload;
+            _activeLease?.SetVersions(sourceTag, target.Tag);
             var audioManifestFields = GetAudioManifestFields(gameBiz, installPath);
-            var plan = await HoYoPlayApiService.ResolveChunkDownloadPlanAsync(gameBiz, branch.PreDownload, installPath, localVersion?.ToString() ?? "",
-                status => { StatusText = status; Logger.Debug(status, "PreDownload"); }, token,
-                includeAudioManifests: audioManifestFields.Count > 0,
-                audioManifestFields: audioManifestFields.Count > 0 ? audioManifestFields : null);
+            var selection = await SophonResourceSelection.ReadAsync(target, installPath, _activeGameConfig, token);
+            if (target.DiffTags?.Contains(sourceTag) == true)
+            {
+                await PreDownloadSophonPatchesAsync(gameBiz, installPath, sourceTag, target, selection, audioManifestFields, token);
+                return;
+            }
+
+            var plan = await HoYoPlayApiService.ResolveChunkDownloadPlanAsync(gameBiz, target, installPath, sourceTag,
+                status => StatusText = status, token, includeAudioManifests: audioManifestFields.Count > 0,
+                audioManifestFields: audioManifestFields, selection: selection, localBranch: branch.Main);
             if (plan == null || plan.Files.Count == 0) throw new IOException("无法获取预下载清单，请稍后重试。");
-            _activeLease?.SetVersions(localVersion?.ToString(), plan.Version);
             ApplyResourceBlacklist(plan);
 
-            var patches = await RunPatchesAsync(branch.PreDownload, localVersion?.ToString() ?? "", plan, true, token);
-            var chunks = await BuildPredownloadChunkListAsync(plan, installPath, patches.CachedFiles, token);
-            var toDownload = chunks.Where(x => !IsChunkCacheReady(x.Chunk, x.CachePath)).ToList();
+            StatusText = "正在比对本机分片…";
+            var chunks = await BuildPredownloadChunkListAsync(plan, installPath, token);
+            var toDownload = chunks.Where(x => !IsChunkCacheReady(x.Chunk, x.CachePath, token)).ToList();
             long remainingBytes = toDownload.Sum(x => x.Chunk.CompressedSize);
             InstallSpaceService.EnsureEnough(InstallSpaceService.Estimate(
                 installPath, remainingBytes, 0, cacheBytes: remainingBytes, predownloadOnly: true));
 
-            if (toDownload.Count == 0)
+            if (toDownload.Count > 0)
             {
-                MarkPredownload(gameBiz, installPath, localVersion?.ToString(), branch.PreDownload.Tag,
-                    plan, chunks, patches, _session.Data.GetSelectedAudioLanguages(gameBiz));
-                State = GameInstallState.Finished;
-                StatusText = "预下载完成";
-                ProgressPercent = 100;
-                return;
+                _totalBytes = chunks.Sum(x => x.Chunk.CompressedSize);
+                _downloadedBytes = _totalBytes - remainingBytes;
+                StatusText = $"正在预下载 {toDownload.Count} 个分片…";
+                State = GameInstallState.Downloading;
+                StartSpeedTracking();
+                await RunParallelWithCancelAsync(toDownload, token, (file, ct2) =>
+                    DownloadChunkCacheAsync(_httpClients[Environment.CurrentManagedThreadId % _httpClients.Length],
+                        file.Chunk, file.CachePath, ct2));
             }
-
-            _totalBytes = remainingBytes; _downloadedBytes = 0;
-            StartSpeedTracking();
-            StatusText = $"预下载中 ({toDownload.Count} 个分片, {FormatBytes(remainingBytes)})...";
-
-            int dlDone = 0;
-            await RunParallelWithCancelAsync(toDownload, token, async (file, ct2) =>
+            token.ThrowIfCancellationRequested();
+            var entries = chunks.Select(item => new PredownloadCacheEntry
             {
-                var httpClient = _httpClients[Environment.CurrentManagedThreadId % _httpClients.Length];
-                await DownloadChunkCacheAsync(httpClient, file.Chunk, file.CachePath, ct2);
-                Interlocked.Increment(ref dlDone);
+                RelativePath = Path.GetRelativePath(installPath, item.CachePath).Replace(Path.DirectorySeparatorChar, '/'),
+                Size = item.Chunk.CompressedSize,
+                MD5 = item.Chunk.CompressedMD5,
             });
-
-            if (token.IsCancellationRequested) { State = _stopRequested ? GameInstallState.Stopped : GameInstallState.Paused; StatusText = _stopRequested ? "已停止" : "已暂停"; StopSpeedTracking(); return; }
-
-            MarkPredownload(gameBiz, installPath, localVersion?.ToString(), branch.PreDownload.Tag,
-                plan, chunks, patches, _session.Data.GetSelectedAudioLanguages(gameBiz));
-            StopSpeedTracking();
-            State = GameInstallState.Finished; StatusText = "预下载完成"; ProgressPercent = 100;
+            await CompletePredownloadAsync(gameBiz, installPath, sourceTag, target.Tag,
+                GameDownloadMode.Chunk, entries, audioManifestFields, token);
         }
         catch (OperationCanceledException) { State = _stopRequested ? GameInstallState.Stopped : GameInstallState.Paused; StatusText = _stopRequested ? "已停止" : "已暂停"; StopSpeedTracking(); }
         catch (Exception ex) { Logger.Error($"Predownload failed: {ex}", "Install"); State = GameInstallState.Error; ErrorText = ex.Message; StopSpeedTracking(); }
         finally { CleanupCancelledDownload(ownsLease: true); }
+    }
+
+    private async Task PreDownloadSophonPatchesAsync(string gameBiz, string installPath, string sourceTag,
+        GameBranchPackageInfo target, SophonResourceSelection selection, HashSet<string> audioFields, CancellationToken ct)
+    {
+        StatusText = "正在获取预下载差分清单…";
+        var plan = await SophonPatchService.PlanPredownloadAsync(gameBiz, installPath, target, sourceTag,
+            selection, audioFields, ResourceBlacklistService.ReadPatterns(GetResourceBlacklistOptions(installPath)),
+            status => StatusText = status, ct);
+        var pending = plan.Items.Where(item => !item.IsCached).ToList();
+        var remainingBytes = pending.Sum(item => item.Patch.Size);
+        var totalBytes = plan.Items.Sum(item => item.Patch.Size);
+        Logger.Info($"Sophon preload {sourceTag} -> {target.Tag}: containers={plan.Items.Count}, total={totalBytes}, uncached={remainingBytes}", "PreDownload");
+        if (pending.Count > 0)
+        {
+            InstallSpaceService.EnsureEnough(InstallSpaceService.Estimate(
+                installPath, remainingBytes, 0, cacheBytes: remainingBytes, predownloadOnly: true));
+            _totalBytes = totalBytes;
+            _downloadedBytes = totalBytes - remainingBytes;
+            StatusText = "正在预下载差分资源…";
+            State = GameInstallState.Downloading;
+            StartSpeedTracking();
+            await RunParallelWithCancelAsync(pending, ct,
+                (item, token) => SophonPatchService.DownloadPredownloadItemAsync(item, token, ReportBytes, ReportReusedBytes));
+        }
+
+        ct.ThrowIfCancellationRequested();
+        await CompletePredownloadAsync(gameBiz, installPath, sourceTag, target.Tag,
+            GameDownloadMode.Patch, plan.GetCacheEntries(installPath), audioFields, ct);
     }
 
     // ================================================
@@ -866,11 +928,12 @@ public partial class GameInstallService : INotifyPropertyChanged
                 throw new InvalidOperationException("无法获取版本信息");
 
             var audioManifestFields = GetAudioManifestFields(gameBiz, installPath);
+            var selection = await SophonResourceSelection.ReadAsync(branch.Main, installPath, _activeGameConfig, token);
             var plan = await HoYoPlayApiService.ResolveChunkDownloadPlanAsync(gameBiz, branch.Main, installPath,
                 localVersion?.ToString() ?? "",
                 status => { StatusText = status; Logger.Debug(status, "Verify"); }, token,
                 includeAudioManifests: audioManifestFields.Count > 0,
-                audioManifestFields: audioManifestFields.Count > 0 ? audioManifestFields : null);
+                audioManifestFields: audioManifestFields, selection: selection);
 
             if (plan == null)
                 throw new InvalidOperationException("无法获取资源清单");
@@ -922,11 +985,12 @@ public partial class GameInstallService : INotifyPropertyChanged
             if (branch?.Main == null) { State = GameInstallState.Error; ErrorText = "无法获取版本信息"; return; }
 
             var audioManifestFields = GetAudioManifestFields(gameBiz, installPath);
+            var selection = await SophonResourceSelection.ReadAsync(branch.Main, installPath, _activeGameConfig, token);
             var plan = await HoYoPlayApiService.ResolveChunkDownloadPlanAsync(gameBiz, branch.Main, installPath,
                 localVersion?.ToString() ?? "",
                 status => { StatusText = status; Logger.Debug(status, "Repair"); }, token,
                 includeAudioManifests: audioManifestFields.Count > 0,
-                audioManifestFields: audioManifestFields.Count > 0 ? audioManifestFields : null);
+                audioManifestFields: audioManifestFields, selection: selection);
             if (plan == null || plan.Files.Count == 0) { State = GameInstallState.Error; ErrorText = "无法获取资源清单"; return; }
             _activeLease?.SetVersions(localVersion?.ToString(), plan.Version);
             ApplyResourceBlacklist(plan);
@@ -1086,9 +1150,9 @@ public partial class GameInstallService : INotifyPropertyChanged
         {
             Parallel.ForEach(candidates, new ParallelOptions { MaxDegreeOfParallelism = degree, CancellationToken = ct }, file =>
             {
-                ct.ThrowIfCancellationRequested();
+                Runtime.ResourceWork.Wait(ct);
                 var localPath = ResolveSafeChildPath(installPath, file.RelativePath);
-                if (localPath != null && (string.IsNullOrWhiteSpace(file.MD5) || VerifyFileMD5(localPath, file.MD5)))
+                if (localPath != null && (string.IsNullOrWhiteSpace(file.MD5) || VerifyFileMD5(localPath, file.MD5, ct)))
                 {
                     file.IsFinished = true;
                     Interlocked.Increment(ref matched);
@@ -1121,7 +1185,7 @@ public partial class GameInstallService : INotifyPropertyChanged
         {
             Parallel.ForEach(plan.Files, new ParallelOptions { MaxDegreeOfParallelism = degree, CancellationToken = ct }, file =>
             {
-                ct.ThrowIfCancellationRequested();
+                Runtime.ResourceWork.Wait(ct);
                 var localPath = ResolveSafeChildPath(installPath, file.RelativePath);
                 GameResourceIssue? issue = null;
                 if (localPath == null || !File.Exists(localPath))
@@ -1134,7 +1198,7 @@ public partial class GameInstallService : INotifyPropertyChanged
                     issue = CreateResourceIssue(file, "文件大小不匹配");
                     Interlocked.Increment(ref invalid);
                 }
-                else if (!string.IsNullOrWhiteSpace(file.MD5) && !VerifyFileMD5(localPath, file.MD5))
+                else if (!string.IsNullOrWhiteSpace(file.MD5) && !VerifyFileMD5(localPath, file.MD5, ct))
                 {
                     issue = CreateResourceIssue(file, "MD5 校验失败");
                     Interlocked.Increment(ref invalid);
@@ -1215,7 +1279,7 @@ public partial class GameInstallService : INotifyPropertyChanged
                     Logger.Warn($"Unsafe local path, will re-download: {file.RelativePath}", "Install");
                     return;
                 }
-                if (!VerifyFileMD5(localPath, file.MD5))
+                if (!VerifyFileMD5(localPath, file.MD5, ct))
                 {
                     file.IsFinished = false;
                     Interlocked.Increment(ref failed);
@@ -1240,7 +1304,7 @@ public partial class GameInstallService : INotifyPropertyChanged
     private Task<int> HardLinkFilesAsync(ChunkDownloadPlan plan, string hardLinkSourcePath, CancellationToken ct)
         => ReuseInstalledServersAsync(plan, ct);
 
-    private async Task<int> ReuseInstalledServersAsync(ChunkDownloadPlan plan, CancellationToken ct)
+    private async Task<int> ReuseInstalledServersAsync(ChunkDownloadPlan plan, CancellationToken ct, bool includeFinished = true)
     {
         if (!_session.Data.EnableHardLinkReuse)
         {
@@ -1249,7 +1313,7 @@ public partial class GameInstallService : INotifyPropertyChanged
         }
         State = GameInstallState.Verifying;
         var result = await CrossServerReuseService.ReuseAsync(plan,
-            FindHardLinkSources(plan.GameBiz, plan.InstallPath), text => StatusText = text, ct);
+            FindHardLinkSources(plan.GameBiz, plan.InstallPath), text => StatusText = text, ct, includeFinished);
         Logger.Info($"Cross-server reuse: {result.LinkedFiles} links, saved {FormatBytes(result.SavedDownloadBytes)}", "Install");
         ReuseSummary = result.LinkedFiles == 0 ? "" : $"跨服复用 {result.LinkedFiles} 个文件，减少下载 {FormatBytes(result.SavedDownloadBytes)}";
         StatusText = ReuseSummary;
@@ -1274,21 +1338,27 @@ public partial class GameInstallService : INotifyPropertyChanged
     }
 
 
-    private static bool VerifyFileMD5(string path, string expectedMD5)
+    private static bool VerifyFileMD5(string path, string expectedMD5, CancellationToken ct)
     {
         try
         {
             using var md5 = MD5.Create();
             using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, MD5_BUFFER_SIZE, FileOptions.SequentialScan);
             var buffer = new byte[MD5_BUFFER_SIZE];
-            int read;
-            while ((read = fs.Read(buffer)) > 0)
+            while (true)
+            {
+                Runtime.ResourceWork.Wait(ct);
+                int read = fs.Read(buffer);
+                if (read == 0) break;
                 md5.TransformBlock(buffer, 0, read, null, 0);
+            }
             md5.TransformFinalBlock(buffer, 0, 0);
             if (md5.Hash == null) return false;
             return string.Equals(Convert.ToHexString(md5.Hash), expectedMD5, StringComparison.OrdinalIgnoreCase);
         }
-        catch { return false; }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (IOException) { return false; }
+        catch (UnauthorizedAccessException) { return false; }
     }
 
     // ================================================
@@ -1302,7 +1372,7 @@ public partial class GameInstallService : INotifyPropertyChanged
 
         if (File.Exists(file.FullPath) &&
             new FileInfo(file.FullPath).Length == file.Size &&
-            (string.IsNullOrWhiteSpace(file.MD5) || VerifyFileMD5(file.FullPath, file.MD5)))
+            (string.IsNullOrWhiteSpace(file.MD5) || VerifyFileMD5(file.FullPath, file.MD5, ct)))
         {
             foreach (var chunk in file.Chunks)
                 ReportBytes(chunk.CompressedSize);
@@ -1354,9 +1424,11 @@ public partial class GameInstallService : INotifyPropertyChanged
                     using var networkStream = await response.Content.ReadAsStreamAsync(ct);
                     using var decompressor = new DecompressionStream(networkStream);
                     var buffer = new byte[65536];
-                    int read;
-                    while ((read = await decompressor.ReadAsync(buffer, ct)) > 0)
+                    while (true)
                     {
+                        await Runtime.ResourceWork.WaitAsync(ct);
+                        int read = await decompressor.ReadAsync(buffer, ct);
+                        if (read == 0) break;
                         if (fs.Position - chunk.Offset + read > chunk.UncompressedSize)
                             throw new IOException($"Chunk exceeds expected size: {chunk.Id}");
                         await DownloadLimiter.Shared.WaitAsync(read, ct);
@@ -1388,7 +1460,7 @@ public partial class GameInstallService : INotifyPropertyChanged
 
         if (File.Exists(tmpPath) && new FileInfo(tmpPath).Length == file.Size)
         {
-            if (!string.IsNullOrEmpty(file.MD5) && !VerifyFileMD5(tmpPath, file.MD5))
+            if (!string.IsNullOrEmpty(file.MD5) && !VerifyFileMD5(tmpPath, file.MD5, ct))
             {
                 File.Delete(tmpPath);
                 throw new IOException($"MD5 mismatch: {file.RelativePath}");
@@ -1408,7 +1480,8 @@ public partial class GameInstallService : INotifyPropertyChanged
         if (string.IsNullOrWhiteSpace(installPath) || string.IsNullOrWhiteSpace(chunkId))
             return null;
         var chunkDir = Path.Combine(installPath, "chunk");
-        return ResolveSafeChildPath(chunkDir, chunkId);
+        var cachePath = ResolveSafeChildPath(chunkDir, chunkId);
+        return cachePath != null && CrossServerReuseService.IsSafePath(installPath, cachePath) ? cachePath : null;
     }
 
     private async Task<bool> TryCopyOriginalChunkAsync(FileStream destination, ChunkInfo chunk, CancellationToken ct)
@@ -1449,7 +1522,7 @@ public partial class GameInstallService : INotifyPropertyChanged
         try
         {
             if (new FileInfo(cachePath).Length != chunk.CompressedSize ||
-                (!string.IsNullOrWhiteSpace(chunk.CompressedMD5) && !VerifyFileMD5(cachePath, chunk.CompressedMD5)))
+                (!string.IsNullOrWhiteSpace(chunk.CompressedMD5) && !VerifyFileMD5(cachePath, chunk.CompressedMD5, ct)))
             {
                 TryDeleteFile(cachePath);
                 return false;
@@ -1457,7 +1530,7 @@ public partial class GameInstallService : INotifyPropertyChanged
 
             await using var cache = new FileStream(cachePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             using var decompressor = new DecompressionStream(cache);
-            await decompressor.CopyToAsync(destination, ct);
+            await Runtime.ResourceWork.CopyAsync(decompressor, destination, ct);
             return true;
         }
         catch (OperationCanceledException) { throw; }
@@ -1486,6 +1559,7 @@ public partial class GameInstallService : INotifyPropertyChanged
         long remaining = length;
         while (remaining > 0)
         {
+            await Runtime.ResourceWork.WaitAsync(ct);
             int read = await fs.ReadAsync(buffer.AsMemory(0, (int)Math.Min(buffer.Length, remaining)), ct);
             if (read == 0) break;
             md5.TransformBlock(buffer, 0, read, null, 0);
@@ -1506,6 +1580,7 @@ public partial class GameInstallService : INotifyPropertyChanged
         long remaining = length;
         while (remaining > 0)
         {
+            await Runtime.ResourceWork.WaitAsync(ct);
             int read = await source.ReadAsync(buffer.AsMemory(0, (int)Math.Min(buffer.Length, remaining)), ct);
             if (read == 0) throw new EndOfStreamException(sourcePath);
             await destination.WriteAsync(buffer.AsMemory(0, read), ct);
@@ -1520,10 +1595,10 @@ public partial class GameInstallService : INotifyPropertyChanged
     }
 
     private async Task<List<PredownloadChunkItem>> BuildPredownloadChunkListAsync(ChunkDownloadPlan plan, string installPath,
-        IReadOnlySet<string>? patchCachedFiles, CancellationToken ct)
+        CancellationToken ct)
     {
         var result = new Dictionary<string, PredownloadChunkItem>(StringComparer.OrdinalIgnoreCase);
-        foreach (var file in plan.Files.Where(file => patchCachedFiles?.Contains(file.RelativePath) != true))
+        foreach (var file in plan.Files)
         {
             foreach (var chunk in file.Chunks)
             {
@@ -1549,16 +1624,16 @@ public partial class GameInstallService : INotifyPropertyChanged
         return result.Values.ToList();
     }
 
-    private static bool IsChunkCacheReady(ChunkInfo chunk, string cachePath)
+    private static bool IsChunkCacheReady(ChunkInfo chunk, string cachePath, CancellationToken ct)
     {
         if (!File.Exists(cachePath) || new FileInfo(cachePath).Length != chunk.CompressedSize)
             return false;
-        return string.IsNullOrWhiteSpace(chunk.CompressedMD5) || VerifyFileMD5(cachePath, chunk.CompressedMD5);
+        return string.IsNullOrWhiteSpace(chunk.CompressedMD5) || VerifyFileMD5(cachePath, chunk.CompressedMD5, ct);
     }
 
     private async Task DownloadChunkCacheAsync(HttpClient httpClient, ChunkInfo chunk, string cachePath, CancellationToken ct)
     {
-        if (IsChunkCacheReady(chunk, cachePath))
+        if (IsChunkCacheReady(chunk, cachePath, ct))
             return;
 
         await ResumableDownloadService.DownloadAsync(
@@ -1569,7 +1644,8 @@ public partial class GameInstallService : INotifyPropertyChanged
             chunk.CompressedMD5,
             ct,
             ReportBytes,
-            DownloadLimiter.Shared);
+            DownloadLimiter.Shared,
+            reusedProgress: ReportReusedBytes);
     }
 
     // ================================================
@@ -1611,30 +1687,44 @@ public partial class GameInstallService : INotifyPropertyChanged
 
     private static string GetPackageFileName(GamePackageFileInfo package)
     {
-        if (!Uri.TryCreate(package.Url, UriKind.Absolute, out var uri))
+        if (!Uri.TryCreate(package.Url, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https"))
             throw new IOException("安装包地址无效。");
         var name = Path.GetFileName(uri.AbsolutePath);
-        return string.IsNullOrWhiteSpace(name) ? "game_package.zip" : name;
+        if (string.IsNullOrWhiteSpace(name) || name is "." or ".." || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+            throw new IOException("安装包文件名无效。");
+        return name;
     }
 
-    private List<GamePackageFileInfo> GetPackageFiles(string gameBiz, GamePackageResourceInfo resource)
-        => (resource.GamePackages ?? new List<GamePackageFileInfo>())
+    private static List<GamePackageFileInfo> GetPackageFiles(GamePackageResourceInfo resource, IReadOnlySet<string> languages)
+    {
+        if (resource.GamePackages is not { Count: > 0 }) return new();
+        var packages = resource.GamePackages
             .Concat((resource.AudioPackages ?? new List<GamePackageFileInfo>())
-                .Where(x => ShouldDownloadAudioPackage(gameBiz, x.Language)))
-            .Where(x => !string.IsNullOrWhiteSpace(x.Url) && x.Size >= 0)
+                .Where(x => x.Language is { Length: > 0 } language
+                    && NormalizeAudioManifestField(language) is { } field && languages.Contains(field)))
+            .DistinctBy(package => (package.Url, package.Size, package.MD5))
             .ToList();
+        if (packages.Any(package => package.Size < 0 || string.IsNullOrWhiteSpace(package.Url))
+            || packages.GroupBy(GetPackageFileName, StringComparer.OrdinalIgnoreCase).Any(group => group.Count() > 1))
+            throw new IOException("安装包清单缺少文件信息或包含同名文件。");
+        return packages;
+    }
+
+    private static string BuildResourceDownloadUrl(string prefix, string path) =>
+        prefix.TrimEnd('/') + "/" + string.Join('/', path.Replace('\\', '/').Split('/').Select(Uri.EscapeDataString));
 
     private async Task<bool> InstallViaSingleFileModeAsync(
         string gameBiz, string installPath, bool predownload, CancellationToken ct)
     {
-        var release = await HoYoPlayApiService.GetGamePackageAsync(gameBiz, ct);
+        var release = await GetCurrentPackageReleaseAsync(gameBiz, installPath, predownload, ct);
         if (release == null) return false;
-        var localVersion = GameStateService.GetLocalVersion(installPath)?.ToString();
-        var resource = SelectPackageResource(release, predownload, localVersion);
+        var localVersion = Operation == GameInstallOperation.Install ? null : GameStateService.GetLocalVersion(installPath)?.ToString();
+        var languages = GetAudioManifestFields(gameBiz, installPath);
+        // File lists identify the desired state, so read the full manifest and skip matching files locally.
+        var resource = SelectPackageResource(release, predownload, null);
         if (resource == null || string.IsNullOrWhiteSpace(resource.Resource.ResListUrl)) return false;
         _activeLease?.SetVersions(localVersion, resource.TargetVersion);
 
-        var languages = _session.Data.GetSelectedAudioLanguages(gameBiz);
         var resources = await HoYoPlayApiService.GetSingleFileResourcesAsync(gameBiz, resource.Resource, languages, ct);
         resources = resources
             .Where(x => !string.IsNullOrWhiteSpace(x.RemoteName) && x.FileSize >= 0)
@@ -1652,13 +1742,14 @@ public partial class GameInstallService : INotifyPropertyChanged
             {
                 ct.ThrowIfCancellationRequested();
                 var target = HoYoPlayApiService.ResolveSafeChildPath(installPath, item.RemoteName);
-                if (target == null) throw new IOException("资源清单包含无效路径。");
+                if (target == null || !CrossServerReuseService.IsSafePath(installPath, target))
+                    throw new IOException("资源清单包含无效路径。");
                 bool matched = await FileHashing.MatchesAsync(target, item.FileSize, item.MD5, ct);
                 if (!matched && hardLinkPath != null)
                 {
                     var source = HoYoPlayApiService.ResolveSafeChildPath(hardLinkPath, item.RemoteName);
-                    matched = source != null && await FileHashing.MatchesAsync(source, item.FileSize, item.MD5, ct)
-                        && TryCreateHardLink(target, source);
+                    matched = source != null && await TryLinkDownloadAsync(installPath, target, hardLinkPath, source,
+                        item.FileSize, item.MD5, ct);
                 }
                 if (matched) reused.Add(item.RemoteName);
             }
@@ -1686,7 +1777,8 @@ public partial class GameInstallService : INotifyPropertyChanged
                 ct.ThrowIfCancellationRequested();
                 var target = HoYoPlayApiService.ResolveSafeChildPath(installPath, item.RemoteName);
                 var cachePath = HoYoPlayApiService.ResolveSafeChildPath(cacheRoot, item.RemoteName);
-                if (target == null || cachePath == null)
+                if (target == null || cachePath == null || !CrossServerReuseService.IsSafePath(installPath, target)
+                    || !CrossServerReuseService.IsSafePath(installPath, cachePath))
                     throw new IOException($"资源清单包含无效路径：{item.RemoteName}");
                 if (reused.Contains(item.RemoteName)) { ReportBytes(item.FileSize); continue; }
 
@@ -1695,7 +1787,7 @@ public partial class GameInstallService : INotifyPropertyChanged
                     if (await FileHashing.MatchesAsync(cachePath, item.FileSize, item.MD5, ct))
                         ReportBytes(item.FileSize);
                     else
-                        await DownloadFileSimpleAsync(_httpClients[0], resource.Resource.ResListUrl.TrimEnd('/') + "/" + item.RemoteName,
+                        await DownloadFileSimpleAsync(_httpClients[0], BuildResourceDownloadUrl(resource.Resource.ResListUrl, item.RemoteName),
                             cachePath, item.FileSize, item.MD5, ct);
                     entries.Add(new PredownloadCacheEntry
                     {
@@ -1706,29 +1798,10 @@ public partial class GameInstallService : INotifyPropertyChanged
                     continue;
                 }
 
-                if (await FileHashing.MatchesAsync(target, item.FileSize, item.MD5, ct))
-                {
-                    ReportBytes(item.FileSize);
-                    continue;
-                }
-
-                var linked = false;
-                if (hardLinkPath != null)
-                {
-                    var source = HoYoPlayApiService.ResolveSafeChildPath(hardLinkPath, item.RemoteName);
-                    if (source != null && await FileHashing.MatchesAsync(source, item.FileSize, item.MD5, ct))
-                        linked = TryCreateHardLink(target, source);
-                }
-                if (linked)
-                {
-                    ReportBytes(item.FileSize);
-                    continue;
-                }
-
                 if (await FileHashing.MatchesAsync(cachePath, item.FileSize, item.MD5, ct))
                     ReportBytes(item.FileSize);
                 else
-                        await DownloadFileSimpleAsync(_httpClients[0], resource.Resource.ResListUrl.TrimEnd('/') + "/" + item.RemoteName,
+                    await DownloadFileSimpleAsync(_httpClients[0], BuildResourceDownloadUrl(resource.Resource.ResListUrl, item.RemoteName),
                             cachePath, item.FileSize, item.MD5, ct);
 
                 Directory.CreateDirectory(Path.GetDirectoryName(target)!);
@@ -1753,7 +1826,7 @@ public partial class GameInstallService : INotifyPropertyChanged
             else
             {
                 var sdkVersion = await DownloadGameChannelSdkAsync(gameBiz, installPath, ct);
-                SetGameConfigIni(gameBiz, installPath, resource.TargetVersion, sdkVersion);
+                await CommitGameVersionAsync(gameBiz, installPath, resource.TargetVersion, sdkVersion, languages, ct);
                 PredownloadMarkerService.Clear(installPath);
                 try { if (Directory.Exists(cacheRoot)) Directory.Delete(cacheRoot, true); } catch { }
                 State = GameInstallState.Finished;
@@ -1767,12 +1840,14 @@ public partial class GameInstallService : INotifyPropertyChanged
 
     private async Task<bool> PreDownloadViaPackageModeAsync(string gameBiz, string installPath, CancellationToken ct)
     {
-        var release = await HoYoPlayApiService.GetGamePackageAsync(gameBiz, ct);
+        var release = await GetCurrentPackageReleaseAsync(gameBiz, installPath, true, ct);
         var localVersion = GameStateService.GetLocalVersion(installPath)?.ToString();
         var selection = release == null ? null : SelectPackageResource(release, true, localVersion);
         if (selection == null) return false;
         _activeLease?.SetVersions(localVersion, selection.TargetVersion);
-        var packages = GetPackageFiles(gameBiz, selection.Resource);
+        var languages = GetAudioManifestFields(gameBiz, installPath);
+        selection = EnsureVoicePackages(release!, selection, true, installPath, languages);
+        var packages = GetPackageFiles(selection.Resource, languages);
         if (packages.Count == 0) return false;
         InstallSpaceService.EnsureEnough(InstallSpaceService.Estimate(
             installPath, packages.Sum(x => x.Size), 0, cacheBytes: packages.Sum(x => x.Size), predownloadOnly: true));
@@ -1805,7 +1880,7 @@ public partial class GameInstallService : INotifyPropertyChanged
                 LocalVersion = localVersion ?? "",
                 TargetVersion = selection.TargetVersion,
                 Mode = GameDownloadMode.CompressedPackage,
-                Languages = _session.Data.GetSelectedAudioLanguages(gameBiz).ToList(),
+                Languages = languages.ToList(),
                 Entries = entries,
             });
             State = GameInstallState.Finished;
@@ -1818,14 +1893,77 @@ public partial class GameInstallService : INotifyPropertyChanged
 
     private async Task<bool> InstallViaPackageModeAsync(string gameBiz, string installPath, CancellationToken ct)
     {
-        var release = await HoYoPlayApiService.GetGamePackageAsync(gameBiz, ct);
-        var localVersion = GameStateService.GetLocalVersion(installPath)?.ToString();
-        var selection = release == null ? null : SelectPackageResource(release, false, localVersion);
-        var packages = selection == null ? new List<GamePackageFileInfo>() : GetPackageFiles(gameBiz, selection.Resource);
-        if (packages.Count == 0 || selection == null) return false;
+        var release = await GetCurrentPackageReleaseAsync(gameBiz, installPath, false, ct);
+        if (release == null) return false;
+        var localVersion = Operation == GameInstallOperation.Install ? null : GameStateService.GetLocalVersion(installPath)?.ToString();
+        var selection = SelectPackageResource(release, false, localVersion);
+        if (selection == null) return false;
+        var languages = GetAudioManifestFields(gameBiz, installPath);
+        try
+        {
+            selection = EnsureVoicePackages(release, selection, false, installPath, languages);
+            return await InstallPackageSelectionAsync(gameBiz, installPath, localVersion, selection, languages, ct);
+        }
+        catch (Exception ex) when (selection.SourceVersion != null && (ex is IOException or InvalidDataException or HttpRequestException))
+        {
+            var full = SelectPackageResource(release, false, null);
+            if (full == null) throw;
+            Logger.Warn($"增量安装包应用失败，改用完整包：{ex.Message}", "Install");
+            return await InstallPackageSelectionAsync(gameBiz, installPath, localVersion, full, languages, ct);
+        }
+    }
+
+    private static async Task<GamePackageInfo?> GetCurrentPackageReleaseAsync(
+        string gameBiz, string installPath, bool predownload, CancellationToken ct)
+    {
+        var packageRequest = HoYoPlayApiService.GetGamePackageAsync(gameBiz, ct);
+        var branchRequest = HoYoPlayApiService.GetGameBranchAsync(gameBiz, ct);
+        await Task.WhenAll(packageRequest, branchRequest).ConfigureAwait(false);
+        var package = await packageRequest.ConfigureAwait(false);
+        var branch = await branchRequest.ConfigureAwait(false);
+        var packageVersion = (predownload ? package?.PreDownload : package?.Main)?.Major?.Version;
+        var branchVersion = (predownload ? branch?.PreDownload : branch?.Main)?.Tag;
+        var installedVersion = GameStateService.GetLocalVersion(installPath);
+        if (IsCurrentPackageVersion(packageVersion, branchVersion, installedVersion, predownload)) return package;
+        if (packageVersion != null)
+            Logger.Info($"跳过过期安装包：{gameBiz}，包版本 {packageVersion}，分支版本 {branchVersion}，本地版本 {installedVersion}。", "Install");
+        return null;
+    }
+
+    internal static bool IsCurrentPackageVersion(string? packageVersion, string? branchVersion, Version? installedVersion, bool predownload)
+    {
+        if (!Version.TryParse(packageVersion, out var package)) return false;
+        if (installedVersion != null && (package < installedVersion || (predownload && package == installedVersion)))
+            return false;
+        // The legacy response has independent versioning. Never treat it as
+        // the current game when the Sophon branch could not be confirmed.
+        return Version.TryParse(branchVersion, out var branch) && package == branch;
+    }
+
+    private static PackageResourceSelection EnsureVoicePackages(GamePackageInfo release, PackageResourceSelection selection,
+        bool predownload, string installPath, IReadOnlySet<string> languages)
+    {
+        if (selection.SourceVersion == null || languages.Count == 0) return selection;
+        var full = SelectPackageResource(release, predownload, null);
+        if (full == null) return selection;
+        var installed = GetInstalledAudioManifestFields(installPath);
+        var patchLanguages = GetPackageFiles(selection.Resource, languages)
+            .Where(p => !string.IsNullOrWhiteSpace(p.Language))
+            .Select(p => NormalizeAudioManifestField(p.Language!)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        bool needsFullVoice = GetPackageFiles(full.Resource, languages).Any(p => p.Language is { Length: > 0 } language
+            && NormalizeAudioManifestField(language) is { } field && (!installed.Contains(field) || !patchLanguages.Contains(field)));
+        return needsFullVoice ? full : selection;
+    }
+
+    private async Task<bool> InstallPackageSelectionAsync(string gameBiz, string installPath, string? localVersion,
+        PackageResourceSelection selection, IReadOnlySet<string> languages, CancellationToken ct)
+    {
+        var packages = GetPackageFiles(selection.Resource, languages);
+        if (packages.Count == 0 || selection.Resource.GamePackages?.Count is not > 0) return false;
         _activeLease?.SetVersions(localVersion, selection.TargetVersion);
         string? hlPath = FindHardLinkSource(gameBiz, installPath);
         var cacheDir = Path.Combine(installPath, ".glp-package-cache");
+        if (!CrossServerReuseService.IsSafePath(installPath, cacheDir)) throw new IOException("安装包缓存路径无效。");
         Directory.CreateDirectory(cacheDir);
         var cachedPackages = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         State = GameInstallState.Verifying;
@@ -1835,10 +1973,11 @@ public partial class GameInstallService : INotifyPropertyChanged
             ct.ThrowIfCancellationRequested();
             var name = GetPackageFileName(pkg);
             var target = Path.Combine(cacheDir, name);
+            if (!CrossServerReuseService.IsSafePath(installPath, target)) throw new IOException("安装包缓存路径无效。");
             bool matched = await SophonPatchService.MatchesAsync(target, pkg.Size, pkg.MD5, ct);
             if (!matched && hlPath != null)
                 foreach (var source in new[] { Path.Combine(hlPath, name), Path.Combine(hlPath, ".glp-package-cache", name) })
-                    if (await SophonPatchService.MatchesAsync(source, pkg.Size, pkg.MD5, ct) && TryCreateHardLink(target, source))
+                    if (await TryLinkDownloadAsync(installPath, target, hlPath, source, pkg.Size, pkg.MD5, ct))
                     { matched = true; break; }
             if (matched) cachedPackages.Add(name);
         }
@@ -1855,26 +1994,21 @@ public partial class GameInstallService : INotifyPropertyChanged
                 ct.ThrowIfCancellationRequested();
                 var fn = GetPackageFileName(pkg);
                 var dp = Path.Combine(cacheDir, fn);
-                if (cachedPackages.Contains(fn))
-                { _downloadedBytes += pkg.Size; ProgressPercent = (double)_downloadedBytes / _totalBytes * 100; continue; }
-                if (hlPath != null)
-                {
-                    var hl = Path.Combine(hlPath, fn);
-                    if (await SophonPatchService.MatchesAsync(hl, pkg.Size, pkg.MD5, ct) && TryCreateHardLink(dp, hl))
-                    { _downloadedBytes += pkg.Size; ProgressPercent = (double)_downloadedBytes / _totalBytes * 100; continue; }
-                }
-                if (await SophonPatchService.MatchesAsync(dp, pkg.Size, pkg.MD5, ct))
-                { _downloadedBytes += pkg.Size; ProgressPercent = (double)_downloadedBytes / _totalBytes * 100; continue; }
+                if (cachedPackages.Contains(fn)) { ReportBytes(pkg.Size); continue; }
 
                 await DownloadFileSimpleAsync(_httpClients[0], pkg.Url, dp, pkg.Size, pkg.MD5, ct);
                 ProgressPercent = (double)_downloadedBytes / _totalBytes * 100;
             }
 
             State = GameInstallState.Extracting; StatusText = "正在解压...";
-            var archives = packages.Select(pkg => Path.Combine(cacheDir, GetPackageFileName(pkg)));
-            await ArchiveInstallService.ExtractAsync(archives, installPath, ct);
+            if (selection.SourceVersion == null)
+                await ArchiveInstallService.ExtractAsync(packages.Select(GetCachedPath), installPath, ct, applyDiff: false);
+            else
+                foreach (var group in packages.GroupBy(pkg => pkg.Language ?? "", StringComparer.OrdinalIgnoreCase))
+                    await ArchiveInstallService.ExtractAsync(group.Select(GetCachedPath), installPath, ct);
             var sdkVersion = await DownloadGameChannelSdkAsync(gameBiz, installPath, ct);
-            SetGameConfigIni(gameBiz, installPath, selection.TargetVersion, sdkVersion);
+            await CommitGameVersionAsync(gameBiz, installPath, selection.TargetVersion, sdkVersion,
+                packages.Select(package => package.Language).OfType<string>(), ct);
             PredownloadMarkerService.Clear(installPath);
             CleanupTempFiles(installPath);
             try { if (Directory.Exists(cacheDir)) Directory.Delete(cacheDir, true); } catch { }
@@ -1884,19 +2018,14 @@ public partial class GameInstallService : INotifyPropertyChanged
             return true;
         }
         finally { StopSpeedTracking(); }
-    }
 
-    private bool ShouldDownloadAudioPackage(string gameBiz, string? language)
-    {
-        if (string.IsNullOrWhiteSpace(language)) return false;
-        var field = NormalizeAudioManifestField(language);
-        return field != null && GetAudioManifestFields(gameBiz, null).Contains(field);
+        string GetCachedPath(GamePackageFileInfo package) => Path.Combine(cacheDir, GetPackageFileName(package));
     }
 
     private async Task DownloadFileSimpleAsync(HttpClient hc, string url, string dest, long expected, string? md5, CancellationToken ct)
     {
         await ResumableDownloadService.DownloadAsync(
-            hc, url, dest, expected, md5, ct, ReportBytes, DownloadLimiter.Shared);
+            hc, url, dest, expected, md5, ct, ReportBytes, DownloadLimiter.Shared, reusedProgress: ReportReusedBytes);
     }
 
     private async Task<string?> DownloadGameChannelSdkAsync(string gameBiz, string installPath, CancellationToken ct)
@@ -1926,7 +2055,7 @@ public partial class GameInstallService : INotifyPropertyChanged
                 channelSdk.ChannelSDKPackage.Size, channelSdk.ChannelSDKPackage.MD5, ct);
 
             StatusText = "正在解压渠道 SDK...";
-            await ArchiveInstallService.ExtractAsync(new[] { packagePath }, installPath, ct);
+            await ArchiveInstallService.ExtractAsync(new[] { packagePath }, installPath, ct, applyDiff: false);
             TryDeleteFile(packagePath);
             Logger.Info($"Channel SDK installed: {gameBiz} {channelSdk.Version}", "Install");
             await DownloadWpfPackageAsync(gameBiz, installPath, ct);
@@ -1960,7 +2089,7 @@ public partial class GameInstallService : INotifyPropertyChanged
             StatusText = "正在下载 WPF 资源包...";
             await DownloadFileSimpleAsync(_httpClients[0], package.Url, path, package.Size, package.MD5, ct);
             State = GameInstallState.Extracting;
-            await ArchiveInstallService.ExtractAsync(new[] { path }, installPath, ct);
+            await ArchiveInstallService.ExtractAsync(new[] { path }, installPath, ct, applyDiff: false);
             TryDeleteFile(path);
             SetConfigValue(installPath, "wpf_version", package.Version);
             Logger.Info($"WPF package installed: {gameBiz} {package.Version}", "Install");
@@ -2008,22 +2137,15 @@ public partial class GameInstallService : INotifyPropertyChanged
     //  Hard link / Config / Cleanup
     // ================================================
 
-    [System.Runtime.InteropServices.DllImport("Kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true)]
-    private static extern bool CreateHardLink(string lpFileName, string lpExistingFileName, IntPtr lpSecurityAttributes);
-
-    private static bool TryCreateHardLink(string newPath, string existingPath)
-    {
-        try
+    private static Task<bool> TryLinkDownloadAsync(string targetRoot, string target, string sourceRoot, string source,
+        long size, string md5, CancellationToken ct)
+        => CrossServerReuseService.LinkVerifiedAsync(targetRoot, new ChunkDownloadFile
         {
-            var dir = Path.GetDirectoryName(newPath);
-            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
-            var temp = newPath + ".link";
-            if (File.Exists(temp)) File.Delete(temp);
-            if (CreateHardLink(temp, existingPath, IntPtr.Zero)) { File.Move(temp, newPath, true); return true; }
-            return false;
-        }
-        catch { return false; }
-    }
+            RelativePath = Path.GetRelativePath(targetRoot, target),
+            FullPath = target,
+            Size = size,
+            MD5 = md5,
+        }, sourceRoot, source, ct);
 
     private static HashSet<string> GetInstalledAudioManifestFields(string? installPath)
     {
@@ -2066,8 +2188,7 @@ public partial class GameInstallService : INotifyPropertyChanged
             "en-us" or "en_us" or "english" or "english(us)" => "en-us",
             "ja-jp" or "ja_jp" or "japanese" => "ja-jp",
             "ko-kr" or "ko_kr" or "korean" => "ko-kr",
-            _ when HoYoPlayApiService.IsAudioManifest(normalized) => normalized,
-            _ => null,
+            _ => HoYoPlayApiService.GetAudioManifestLanguage(normalized),
         };
     }
 
@@ -2118,15 +2239,15 @@ public partial class GameInstallService : INotifyPropertyChanged
         catch { return null; }
     }
 
-    private async Task<SophonPatchService.Result> RunPatchesAsync(GameBranchPackageInfo branch, string localVersion,
-        ChunkDownloadPlan plan, bool predownload, CancellationToken ct)
+    private async Task<SophonPatchService.UpdateResult> RunPatchesAsync(GameBranchPackageInfo branch, string localVersion,
+        ChunkDownloadPlan plan, CancellationToken ct)
     {
         State = GameInstallState.Downloading;
         _totalBytes = 0; _downloadedBytes = 0;
         StartSpeedTracking();
         try
         {
-            return await SophonPatchService.RunAsync(plan.GameBiz, branch, localVersion, plan, predownload,
+            return await SophonPatchService.RunAsync(plan.GameBiz, branch, localVersion, plan,
                 text => StatusText = text, ct, (done, total) =>
                 {
                     _totalBytes = total;
@@ -2144,6 +2265,45 @@ public partial class GameInstallService : INotifyPropertyChanged
         var removed = await GameResourceCleanup.ApplyAsync(plan,
             config?.Files ?? new List<DeprecatedFile>(), patchDeletes, ct);
         Logger.Info($"Removed {removed} obsolete resources", "Install");
+    }
+
+    private async Task CommitGameVersionAsync(string gameBiz, string installPath, string? version, string? sdkVersion,
+        IEnumerable<string> installedLanguages, CancellationToken ct)
+    {
+        await WriteVoiceStateAsync(gameBiz, installPath, installedLanguages, ct);
+        ct.ThrowIfCancellationRequested();
+        SetGameConfigIni(gameBiz, installPath, version, sdkVersion);
+    }
+
+    private async Task WriteVoiceStateAsync(string gameBiz, string installPath, IEnumerable<string> installedLanguages, CancellationToken ct)
+    {
+        var names = installedLanguages.Distinct(StringComparer.OrdinalIgnoreCase).Select(NormalizeAudioManifestField)
+            .Select(field => field switch
+            {
+                "zh-cn" => "Chinese",
+                "en-us" => "English(US)",
+                "ja-jp" => "Japanese",
+                "ko-kr" => "Korean",
+                _ => null,
+            }).OfType<string>().ToArray();
+        if (names.Length == 0) return;
+        var config = _activeGameConfig ??= await HoYoPlayApiService.GetGameConfigAsync(gameBiz, ct);
+        if (string.IsNullOrWhiteSpace(config?.AudioPackageScanFile)) return;
+        var path = HoYoPlayApiService.ResolveSafeChildPath(installPath, config.AudioPackageScanFile);
+        if (path == null || !CrossServerReuseService.IsSafePath(installPath, path))
+            throw new IOException("官方语音配置路径无效。");
+        var existing = File.Exists(path) ? await File.ReadAllLinesAsync(path, ct) : Array.Empty<string>();
+        var languages = existing.Concat(names).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        if (existing.SequenceEqual(languages, StringComparer.OrdinalIgnoreCase)) return;
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            await File.WriteAllLinesAsync(temporary, languages, ct);
+            ct.ThrowIfCancellationRequested();
+            File.Move(temporary, path, true);
+        }
+        finally { TryDeleteFile(temporary); }
     }
 
     private void SetGameConfigIni(string gameBiz, string installPath, string? version, string? sdkVersion = null)
@@ -2176,56 +2336,69 @@ public partial class GameInstallService : INotifyPropertyChanged
         catch (Exception ex) { throw new IOException("无法保存游戏版本配置。", ex); }
     }
 
-    private static void MarkPredownload(
+    private async Task CompletePredownloadAsync(
         string gameBiz,
         string installPath,
         string? localVersion,
         string? targetVersion,
-        ChunkDownloadPlan plan,
-        IReadOnlyCollection<PredownloadChunkItem> chunks,
-        SophonPatchService.Result patches,
-        IReadOnlyCollection<string> languages)
+        GameDownloadMode mode,
+        IEnumerable<PredownloadCacheEntry> cacheEntries,
+        IReadOnlyCollection<string> languages,
+        CancellationToken ct)
     {
-        var entries = new Dictionary<string, PredownloadCacheEntry>(StringComparer.OrdinalIgnoreCase);
-        foreach (var item in chunks)
+        StopSpeedTracking();
+        StatusText = "正在确认预下载缓存…";
+        State = GameInstallState.Verifying;
+        var entries = cacheEntries.DistinctBy(entry => entry.RelativePath, StringComparer.OrdinalIgnoreCase).ToList();
+        foreach (var entry in entries)
         {
-            var relative = Path.GetRelativePath(installPath, item.CachePath).Replace(Path.DirectorySeparatorChar, '/');
-            if (FileHashing.Matches(item.CachePath, item.Chunk.CompressedSize, item.Chunk.CompressedMD5))
-                entries[relative] = new PredownloadCacheEntry
-                {
-                    RelativePath = relative,
-                    Size = item.Chunk.CompressedSize,
-                    MD5 = item.Chunk.CompressedMD5,
-                };
-        }
-        foreach (var patch in patches.CachedPatches)
-        {
-            var path = HoYoPlayApiService.ResolveSafeChildPath(installPath, patch.RelativePath);
-            if (path != null && FileHashing.Matches(path, patch.Size, patch.MD5))
-                entries[patch.RelativePath.Replace(Path.DirectorySeparatorChar, '/')] = new PredownloadCacheEntry
-                {
-                    RelativePath = patch.RelativePath.Replace(Path.DirectorySeparatorChar, '/'),
-                    Size = patch.Size,
-                    MD5 = patch.MD5,
-                };
+            var path = HoYoPlayApiService.ResolveSafeChildPath(installPath, entry.RelativePath);
+            if (path == null || !CrossServerReuseService.IsSafePath(installPath, path) ||
+                !await FileHashing.MatchesAsync(path, entry.Size, entry.MD5, ct))
+                throw new IOException("预下载资源缺失或校验失败。");
         }
 
         if (entries.Count == 0)
             throw new IOException("预下载没有生成可验证的缓存文件，已拒绝写入完成标记。");
 
+        ct.ThrowIfCancellationRequested();
         PredownloadMarkerService.Commit(new PredownloadMarker
         {
             GameBiz = gameBiz,
             InstallPath = GameInstallCoordinator.NormalizePath(installPath),
             LocalVersion = localVersion ?? "",
             TargetVersion = targetVersion ?? "",
-            Mode = patches.CachedPatches.Count > 0 ? GameDownloadMode.Patch : GameDownloadMode.Chunk,
+            Mode = mode,
+            UsesSophonCacheIds = mode == GameDownloadMode.Patch,
             Languages = languages.Where(x => !string.IsNullOrWhiteSpace(x)).ToList(),
-            Entries = entries.Values.ToList(),
+            Entries = entries,
         });
+        StatusText = "预下载完成";
+        ProgressPercent = 100;
+        State = GameInstallState.Finished;
     }
 
-    private void CleanupTempFiles(string ip) { try { foreach (var f in Directory.GetFiles(ip, "*_tmp", SearchOption.AllDirectories)) TryDeleteFile(f); } catch { } }
+    private static void CleanupTempFiles(string installPath)
+    {
+        try
+        {
+            var files = Directory.EnumerateFiles(installPath, "*_tmp", new EnumerationOptions
+            {
+                RecurseSubdirectories = true,
+                IgnoreInaccessible = true,
+                AttributesToSkip = FileAttributes.ReparsePoint,
+            });
+            foreach (var file in files)
+            {
+                var folder = Path.GetRelativePath(installPath, file).Split(Path.DirectorySeparatorChar)[0];
+                if (!folder.Equals("ldiff", StringComparison.OrdinalIgnoreCase) &&
+                    !folder.Equals("chunk", StringComparison.OrdinalIgnoreCase))
+                    TryDeleteFile(file);
+            }
+        }
+        catch (IOException ex) { Logger.Debug(ex.Message, "Install"); }
+        catch (UnauthorizedAccessException ex) { Logger.Debug(ex.Message, "Install"); }
+    }
 
     private static void TryDeleteFile(string path)
     {
@@ -2267,24 +2440,32 @@ public partial class GameInstallService : INotifyPropertyChanged
         _cts?.Dispose();
         _cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var token = _cts.Token;
-        State = GameInstallState.Downloading;
+        State = GameInstallState.Preparing;
         StatusText = $"正在获取 {audioField} 音频包清单...";
         ErrorText = "";
 
         try
         {
+            audioField = NormalizeAudioManifestField(audioField)
+                ?? throw new ArgumentException("不支持该语音语言。", nameof(audioField));
+            var localVersion = await GameStateService.GetLocalVersionAsync(gameBiz, installPath, token)
+                ?? throw new IOException("请先安装游戏，再添加语音包。");
             var branch = await HoYoPlayApiService.GetGameBranchAsync(gameBiz, token);
-            if (branch?.Main == null) { State = GameInstallState.Error; ErrorText = "无法获取版本信息"; return; }
-
-            // Resolve plan but only keep files from the target audio manifest
-            var plan = await HoYoPlayApiService.ResolveChunkDownloadPlanAsync(gameBiz, branch.Main, installPath, "",
-                status => { StatusText = status; }, token, includeAudioManifests: true);
-            if (plan == null) { State = GameInstallState.Error; ErrorText = "无法获取清单"; return; }
+            _activeGameConfig = await HoYoPlayApiService.GetGameConfigAsync(gameBiz, token);
+            var plan = branch?.Main is { } main && Version.TryParse(main.Tag, out var latest) && latest == localVersion
+                ? await HoYoPlayApiService.ResolveChunkDownloadPlanAsync(gameBiz, main, installPath, "",
+                    status => { StatusText = status; }, token, includeAudioManifests: true,
+                    audioManifestFields: new HashSet<string>(StringComparer.OrdinalIgnoreCase) { audioField },
+                    selection: await SophonResourceSelection.ReadAsync(main, installPath, _activeGameConfig, token),
+                    audioOnly: true)
+                : null;
+            var audioFiles = plan?.Files.Where(f => HoYoPlayApiService.GetAudioManifestLanguage(f.ManifestField) == audioField).ToList();
+            if (plan == null || audioFiles is not { Count: > 0 })
+            {
+                await InstallStandaloneVoicePackageAsync(gameBiz, installPath, audioField, localVersion, token);
+                return;
+            }
             _activeLease?.SetVersions(GameStateService.GetLocalVersion(installPath)?.ToString(), plan.Version);
-
-            // Keep only files from the target audio manifest
-            var audioFiles = plan.Files.Where(f => f.ManifestField == audioField).ToList();
-            if (audioFiles.Count == 0) { State = GameInstallState.Finished; StatusText = $"{audioField} 已是最新"; return; }
 
             var audioPlan = new ChunkDownloadPlan
             {
@@ -2304,13 +2485,16 @@ public partial class GameInstallService : INotifyPropertyChanged
             var toDownload = audioFiles.Where(f => !f.IsFinished).ToList();
             if (toDownload.Count == 0)
             {
-                State = GameInstallState.Finished; StatusText = $"{audioField} 音频包安装完成 (全部硬链接)";
+                await WriteVoiceStateAsync(gameBiz, installPath, new[] { audioField }, token);
+                State = GameInstallState.Finished; StatusText = $"{audioField} 语音包校验完成";
                 ProgressPercent = 100; return;
             }
 
             long remainingBytes = toDownload.Sum(f => f.Chunks.Sum(c => c.CompressedSize));
+            InstallSpaceService.EnsureEnough(InstallSpaceService.EstimateChunkRemainder(audioPlan));
             _totalBytes = remainingBytes; _downloadedBytes = 0;
             StatusText = $"正在下载 {audioField} ({FormatBytes(remainingBytes)})...";
+            State = GameInstallState.Downloading;
             StartSpeedTracking();
 
             int dlDone = 0;
@@ -2325,6 +2509,7 @@ public partial class GameInstallService : INotifyPropertyChanged
             if (token.IsCancellationRequested) { State = _stopRequested ? GameInstallState.Stopped : GameInstallState.Paused; StatusText = _stopRequested ? "已停止" : "已暂停"; StopSpeedTracking(); return; }
 
             StopSpeedTracking();
+            await WriteVoiceStateAsync(gameBiz, installPath, new[] { audioField }, token);
             State = GameInstallState.Finished; StatusText = $"{audioField} 音频包安装完成"; ProgressPercent = 100;
         }
         catch (OperationCanceledException) { State = _stopRequested ? GameInstallState.Stopped : GameInstallState.Paused; StatusText = _stopRequested ? "已停止" : "已暂停"; StopSpeedTracking(); }
@@ -2332,156 +2517,162 @@ public partial class GameInstallService : INotifyPropertyChanged
         finally { CleanupCancelledDownload(ownsLease: true); }
     }
 
-    /// <summary>
-    /// Check which audio packs are installed in the game directory.
-    /// </summary>
+    private async Task InstallStandaloneVoicePackageAsync(string gameBiz, string installPath, string field, Version localVersion, CancellationToken ct)
+    {
+        var resource = (await HoYoPlayApiService.GetGamePackageAsync(gameBiz, ct))?.Main?.Major;
+        if (resource == null || !Version.TryParse(resource.Version, out var available) || available != localVersion)
+            throw new IOException("没有与本地游戏版本匹配的语音包，请先更新游戏。");
+        var packages = resource.AudioPackages?.Where(p => p.Language is { Length: > 0 } language &&
+            NormalizeAudioManifestField(language) == field).ToArray();
+        if (packages is not { Length: > 0 }) throw new IOException($"当前版本未提供 {field} 语音包。");
+        var cache = Path.Combine(installPath, ".glp-audio-cache", field);
+        if (!CrossServerReuseService.IsSafePath(installPath, cache)) throw new IOException("语音包缓存路径无效。");
+        Directory.CreateDirectory(cache);
+        var archives = new List<string>(packages.Length);
+        InstallSpaceService.EnsureEnough(InstallSpaceService.Estimate(installPath, packages.Sum(p => p.Size),
+            packages.Sum(p => Math.Max(0, p.DecompressedSize))));
+        State = GameInstallState.Downloading;
+        _totalBytes = packages.Sum(p => p.Size);
+        _downloadedBytes = 0;
+        StartSpeedTracking();
+        foreach (var package in packages)
+        {
+            var path = Path.Combine(cache, GetPackageFileName(package));
+            if (!CrossServerReuseService.IsSafePath(installPath, path)) throw new IOException("语音包缓存路径无效。");
+            await DownloadFileSimpleAsync(_httpClients[0], package.Url, path, package.Size, package.MD5, ct);
+            archives.Add(path);
+        }
+        StopSpeedTracking();
+        State = GameInstallState.Extracting;
+        StatusText = $"正在安装 {field} 语音包…";
+        await ArchiveInstallService.ExtractAsync(archives, installPath, ct, applyDiff: false);
+        await WriteVoiceStateAsync(gameBiz, installPath, new[] { field }, ct);
+        foreach (var archive in archives) TryDeleteFile(archive);
+        State = GameInstallState.Finished;
+        StatusText = $"{field} 语音包安装完成";
+        ProgressPercent = 100;
+    }
+
+    /// <summary>Checks for local voice resources without walking the entire game directory.</summary>
     public static List<AudioPackInfo> GetAudioPackStatus(string installPath, GameProfile? profile = null, GameBiz? biz = null)
     {
-        var result = new List<AudioPackInfo>();
-        var knownPacks = new[] {
-            new AudioPackDefinition("zh-cn", "Chinese (zh-cn)", "Chinese", "Audio_Chinese_pkg_version", new[] { "Chinese(PRC)", "Chinese", "zh-cn" }),
-            new AudioPackDefinition("en-us", "English (en-us)", "English(US)", "Audio_English(US)_pkg_version", new[] { "English(US)", "English", "en-us" }),
-            new AudioPackDefinition("ja-jp", "Japanese (ja-jp)", "Japanese", "Audio_Japanese_pkg_version", new[] { "Japanese", "ja-jp" }),
-            new AudioPackDefinition("ko-kr", "Korean (ko-kr)", "Korean", "Audio_Korean_pkg_version", new[] { "Korean", "ko-kr" }),
-        };
-
-        var dataDirs = GetAudioScanDataDirs(installPath, profile, biz).ToList();
-        foreach (var pack in knownPacks)
+        var packs = new[]
         {
-            bool installed = IsAudioPackInstalled(installPath, dataDirs, pack);
-            result.Add(new AudioPackInfo { Field = pack.Field, DisplayName = pack.DisplayName, IsInstalled = installed });
+            new AudioPackDefinition("zh-cn", "Chinese (zh-cn)", "Audio_Chinese_pkg_version", "Cn", new[] { "Chinese(PRC)", "Chinese", "zh-cn", "zh_cn" }),
+            new AudioPackDefinition("en-us", "English (en-us)", "Audio_English(US)_pkg_version", "En", new[] { "English(US)", "English", "en-us", "en_us" }),
+            new AudioPackDefinition("ja-jp", "Japanese (ja-jp)", "Audio_Japanese_pkg_version", "Jp", new[] { "Japanese", "ja-jp", "ja_jp" }),
+            new AudioPackDefinition("ko-kr", "Korean (ko-kr)", "Audio_Korean_pkg_version", "Kr", new[] { "Korean", "ko-kr", "ko_kr" }),
+        };
+        var installed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var dataDirs = GetAudioScanDataDirs(installPath, profile, biz).ToArray();
+        foreach (var pack in packs)
+        {
+            if (dataDirs.Prepend(installPath).Any(root => HasAudioPackageFiles(installPath, root, pack.PackageVersionFileName)))
+                installed.Add(pack.Field);
         }
-        return result;
+
+        var search = new EnumerationOptions
+        {
+            RecurseSubdirectories = true, IgnoreInaccessible = true, MaxRecursionDepth = 10,
+            AttributesToSkip = FileAttributes.ReparsePoint,
+        };
+        var audioExtensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ".pck", ".bnk", ".wem", ".blk", ".acb", ".awb", ".ogg", ".opus", ".wav", ".pkg",
+        };
+        string[] audioDirectories =
+        {
+            "StreamingAssets/Audio", "StreamingAssets/AudioAssets", "StreamingAssets/AudioPackage",
+            "Persistent/Audio", "Persistent/AudioAssets",
+        };
+        foreach (string dataDir in dataDirs)
+        foreach (string subdir in audioDirectories)
+        {
+            if (installed.Count == packs.Length) break;
+            string root = Path.Combine(dataDir, subdir);
+            if (!Directory.Exists(root) || !CrossServerReuseService.IsSafePath(installPath, root)) continue;
+            bool isZenless = Path.GetFileName(dataDir).Equals("ZenlessZoneZero_Data", StringComparison.OrdinalIgnoreCase);
+            try
+            {
+                foreach (string file in Directory.EnumerateFiles(root, "*", search))
+                {
+                    if (!audioExtensions.Contains(Path.GetExtension(file))) continue;
+                    string relative = Path.GetRelativePath(root, file);
+                    var zenlessFolder = isZenless ? GetZenlessVoiceFolder(relative) : null;
+                    foreach (var pack in packs)
+                    {
+                        if (installed.Contains(pack.Field) ||
+                            (!string.Equals(zenlessFolder, pack.ShortFolder, StringComparison.OrdinalIgnoreCase)
+                             && !ContainsAudioMarker(relative, pack.FileMarkers))) continue;
+                        if (new FileInfo(file).Length > 0) installed.Add(pack.Field);
+                    }
+                    if (installed.Count == packs.Length) break;
+                }
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+        return packs.Select(pack => new AudioPackInfo
+        {
+            Field = pack.Field, DisplayName = pack.DisplayName, IsInstalled = installed.Contains(pack.Field),
+        }).ToList();
     }
 
     private static IEnumerable<string> GetAudioScanDataDirs(string installPath, GameProfile? profile, GameBiz? biz)
     {
-        var names = new List<string>();
-        if (profile != null && biz != null)
-            names.Add(profile.GetDataFolder(biz.Value));
-        names.AddRange(new[] { "YuanShen_Data", "GenshinImpact_Data", "StarRail_Data", "ZenlessZoneZero_Data", "BH3_Data" });
-
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var name in names)
-        {
-            var path = Path.Combine(installPath, name);
-            if (Directory.Exists(path) && seen.Add(path))
-                yield return path;
-        }
+        var names = new[] { "YuanShen_Data", "GenshinImpact_Data", "StarRail_Data", "ZenlessZoneZero_Data", "BH3_Data" };
+        if (profile != null && biz != null) names = new[] { profile.GetDataFolder(biz.Value) };
+        return names.Distinct(StringComparer.OrdinalIgnoreCase)
+            .Select(name => Path.Combine(installPath, name)).Where(Directory.Exists);
     }
 
-    private sealed record AudioPackDefinition(
-        string Field,
-        string DisplayName,
-        string ScanMarker,
-        string PackageVersionFileName,
-        string[] FileMarkers);
+    private sealed record AudioPackDefinition(string Field, string DisplayName, string PackageVersionFileName,
+        string ShortFolder, string[] FileMarkers);
 
-    private static bool IsAudioPackInstalled(string installPath, List<string> dataDirs, AudioPackDefinition pack)
+    private static string? GetZenlessVoiceFolder(string relativePath)
     {
-        if (HasExpectedPackageVersionFile(installPath, pack.PackageVersionFileName))
-            return true;
-
-        foreach (var dataDir in dataDirs)
-        {
-            if (HasExpectedPackageVersionFile(dataDir, pack.PackageVersionFileName))
-                return true;
-
-            var streamingAssets = Path.Combine(dataDir, "StreamingAssets");
-            var audioRoots = new[]
-            {
-                Path.Combine(streamingAssets, "AudioAssets"),
-                Path.Combine(streamingAssets, "Audio"),
-                Path.Combine(streamingAssets, "Audio", "Windows"),
-                Path.Combine(streamingAssets, "Audio", "GeneratedSoundBanks", "Windows"),
-                Path.Combine(streamingAssets, "Audio", "AudioPackage", "Windows", "DecodedBanks"),
-            };
-
-            foreach (var root in audioRoots.Where(Directory.Exists))
-            {
-                if (HasMarkedDirectoryWithFiles(root, pack.FileMarkers) || HasMarkedAudioFile(root, pack.FileMarkers))
-                    return true;
-            }
-        }
-
-        return HasAudioLanguageStateFile(installPath, pack.ScanMarker);
+        // The base package ships External_* and placeholder packs for languages
+        // that were never installed. A numbered .pck belongs to the voice data.
+        string stem = Path.GetFileNameWithoutExtension(relativePath);
+        return Path.GetExtension(relativePath).Equals(".pck", StringComparison.OrdinalIgnoreCase) &&
+            stem.Length > 0 && stem.All(char.IsAsciiDigit)
+            ? Path.GetFileName(Path.GetDirectoryName(relativePath)) : null;
     }
 
-    private static bool HasMarkedDirectoryWithFiles(string root, string[] markers)
+    private static bool HasAudioPackageFiles(string installPath, string markerRoot, string packageVersionFileName)
     {
+        var manifest = Path.Combine(markerRoot, packageVersionFileName);
+        if (!File.Exists(manifest) || !CrossServerReuseService.IsSafePath(installPath, manifest)) return false;
         try
         {
-            foreach (var dir in Directory.EnumerateDirectories(root, "*", SearchOption.AllDirectories).Take(4096))
+            foreach (string row in File.ReadLines(manifest).Take(16))
             {
-                if (!ContainsAny(Path.GetFileName(dir), markers)) continue;
-                if (Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories).Any())
+                var entry = System.Text.Json.JsonSerializer.Deserialize<Models.HoYoPlay.PkgVersionItem>(row);
+                if (entry == null || string.IsNullOrWhiteSpace(entry.RemoteName) || entry.FileSize <= 0) continue;
+                var resource = HoYoPlayApiService.ResolveSafeChildPath(installPath, entry.RemoteName);
+                if (resource != null && CrossServerReuseService.IsSafePath(installPath, resource)
+                    && File.Exists(resource) && new FileInfo(resource).Length == entry.FileSize)
                     return true;
             }
         }
-        catch { }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+        catch (System.Text.Json.JsonException) { }
         return false;
     }
 
-    private static bool HasMarkedAudioFile(string root, string[] markers)
+    private static bool ContainsAudioMarker(string value, string[] markers)
     {
-        try
+        foreach (string marker in markers)
         {
-            foreach (var file in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories).Take(12000))
+            int start = 0;
+            while ((start = value.IndexOf(marker, start, StringComparison.OrdinalIgnoreCase)) >= 0)
             {
-                var fileName = Path.GetFileName(file);
-                if (fileName.Contains("pkg_version", StringComparison.OrdinalIgnoreCase))
-                    continue;
-                if (ContainsAny(fileName, markers))
-                    return true;
+                int end = start + marker.Length;
+                if ((start == 0 || !char.IsLetterOrDigit(value[start - 1])) &&
+                    (end == value.Length || !char.IsLetterOrDigit(value[end]))) return true;
+                start = end;
             }
-        }
-        catch { }
-        return false;
-    }
-
-    private static bool HasExpectedPackageVersionFile(string root, string packageVersionFileName)
-    {
-        try
-        {
-            if (!Directory.Exists(root))
-                return false;
-
-            foreach (var file in Directory.EnumerateFiles(root, packageVersionFileName, SearchOption.AllDirectories).Take(8))
-            {
-                if (Path.GetFileName(file).Equals(packageVersionFileName, StringComparison.OrdinalIgnoreCase)
-                    && new FileInfo(file).Length > 0)
-                {
-                    return true;
-                }
-            }
-        }
-        catch { }
-        return false;
-    }
-
-    private static bool HasAudioLanguageStateFile(string installPath, string scanMarker)
-    {
-        try
-        {
-            if (!Directory.Exists(installPath))
-                return false;
-
-            foreach (var file in Directory.EnumerateFiles(installPath, "*Audio*Language*", SearchOption.AllDirectories).Take(16))
-            {
-                if (File.ReadLines(file).Any(line => line.Contains(scanMarker, StringComparison.OrdinalIgnoreCase)))
-                    return true;
-            }
-        }
-        catch { }
-        return false;
-    }
-
-    private static bool ContainsAny(string value, string[] markers)
-    {
-        foreach (var marker in markers)
-        {
-            if (value.Contains(marker, StringComparison.OrdinalIgnoreCase))
-                return true;
         }
         return false;
     }
@@ -2490,8 +2681,7 @@ public partial class GameInstallService : INotifyPropertyChanged
     private static string FormatBytes(long b) { const double KB = 1024, MB = 1024 * 1024, GB = 1024.0 * 1024 * 1024; return b >= GB ? $"{b / GB:F2} GB" : b >= MB ? $"{b / MB:F1} MB" : b >= KB ? $"{b / KB:F1} KB" : $"{b} B"; }
     private static string FormatRemainingTime(long remainingBytes, double bytesPerSecond)
     {
-        if (remainingBytes <= 0) return "00:00:00";
-        if (bytesPerSecond <= 0) return "--:--:--";
+        if (remainingBytes <= 0 || bytesPerSecond <= 0) return "";
         var seconds = Math.Min(remainingBytes / bytesPerSecond, TimeSpan.MaxValue.TotalSeconds);
         var remaining = TimeSpan.FromSeconds(seconds);
         return remaining.TotalDays >= 1

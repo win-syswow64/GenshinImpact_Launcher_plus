@@ -96,6 +96,7 @@ namespace GenShin_Launcher_Plus.Core
                 case "accounts": NavigateUsers(); break;
                 case "game-settings": NavigateGameSettings(); break;
                 case "app-settings": NavigateProgramSettings(); break;
+                case "feature-hub": Show(new FeatureHubPage("all", OpenFeature, OpenFeaturePreview), "tools"); break;
                 case "reservation": Show(new ReservationPage(), "tools"); break;
                 case "auth": Show(new AuthPage(), "tools"); break;
                 case "notices": Show(new NoticesPage(), "tools"); break;

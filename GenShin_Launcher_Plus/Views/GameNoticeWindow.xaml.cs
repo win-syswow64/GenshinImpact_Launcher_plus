@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 using System.Threading.Tasks;
 using System.Windows;
@@ -6,7 +6,7 @@ using Microsoft.Web.WebView2.Core;
 
 namespace GenShin_Launcher_Plus.Views;
 
-public partial class GameNoticeWindow : Window
+public partial class GameNoticeWindow : Wpf.Ui.Controls.FluentWindow
 {
     private readonly string _url;
     private bool _closed;

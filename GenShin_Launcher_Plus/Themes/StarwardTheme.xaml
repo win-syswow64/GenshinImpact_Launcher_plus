@@ -12,9 +12,9 @@
     <Color x:Key="ControlFillColorSecondary">#454545</Color>
     <Color x:Key="ControlFillColorDisabled">#292929</Color>
     <Color x:Key="ControlFillColorInputText">#242424</Color>
-    <Color x:Key="ControlStrokeColorDefault">#555555</Color>
+    <Color x:Key="ControlStrokeColorDefault">#20FFFFFF</Color>
     <Color x:Key="ControlStrokeColorSecondary">#777777</Color>
-    <Color x:Key="ControlStrokeColorDivider">#404040</Color>
+    <Color x:Key="ControlStrokeColorDivider">#14FFFFFF</Color>
     <Color x:Key="TextFillColorPrimary">#F5F5F5</Color>
     <Color x:Key="TextFillColorSecondary">#C9C9C9</Color>
     <Color x:Key="TextFillColorTertiary">#A3A3A3</Color>
@@ -61,13 +61,13 @@
     <SolidColorBrush x:Key="SidebarBrush" Color="#EF202020"/>
     <SolidColorBrush x:Key="GlassPanelBrush" Color="#E6303030"/>
     <SolidColorBrush x:Key="GlassPanelHoverBrush" Color="#F0383838"/>
-    <SolidColorBrush x:Key="PanelStrokeBrush" Color="#505050"/>
+    <SolidColorBrush x:Key="PanelStrokeBrush" Color="#18000000"/>
     <SolidColorBrush x:Key="BackgroundScrimBrush" Color="#55000000"/>
     <SolidColorBrush x:Key="PageOverlayBrush" Color="#F2272727"/>
     <SolidColorBrush x:Key="MutedWhiteBrush" Color="#A3A3A3"/>
     <SolidColorBrush x:Key="RailBrush" Color="#EF202020"/>
     <SolidColorBrush x:Key="RailStrokeBrush" Color="#404040"/>
-    <SolidColorBrush x:Key="RailItemActiveBrush" Color="#454545"/>
+    <SolidColorBrush x:Key="RailItemActiveBrush" Color="#18FFFFFF"/>
     <SolidColorBrush x:Key="RailItemHoverBrush" Color="#353535"/>
     <SolidColorBrush x:Key="GameTileBrush" Color="Transparent"/>
     <SolidColorBrush x:Key="GameTileActiveBrush" Color="#454545"/>
@@ -75,8 +75,8 @@
     <SolidColorBrush x:Key="DockBrush" Color="#303030"/>
     <SolidColorBrush x:Key="ActionBarBrush" Color="#272727"/>
     <SolidColorBrush x:Key="NewsRowHoverBrush" Color="#454545"/>
-    <SolidColorBrush x:Key="AccentTintBrush" Color="#255FCBFA"/>
-    <SolidColorBrush x:Key="AccentTintStrongBrush" Color="#455FCBFA"/>
+    <SolidColorBrush x:Key="AccentTintBrush" Color="{DynamicResource AccentColor}" Opacity="0.14"/>
+    <SolidColorBrush x:Key="AccentTintStrongBrush" Color="{DynamicResource AccentColor}" Opacity="0.27"/>
     <LinearGradientBrush x:Key="ScrimVerticalBrush" StartPoint="0,0" EndPoint="0,1">
         <GradientStop Color="#18000000" Offset="0"/><GradientStop Color="#08000000" Offset="0.45"/><GradientStop Color="#D9000000" Offset="1"/>
     </LinearGradientBrush>
@@ -107,6 +107,7 @@
         <Setter Property="Padding" Value="14,7"/><Setter Property="MinHeight" Value="32"/><Setter Property="FontSize" Value="14"/>
         <Setter Property="FontFamily" Value="{StaticResource DefaultFont}"/><Setter Property="Cursor" Value="Hand"/>
         <Setter Property="FocusVisualStyle" Value="{StaticResource KeyboardFocus}"/>
+        <Setter Property="HorizontalContentAlignment" Value="Center"/><Setter Property="VerticalContentAlignment" Value="Center"/>
         <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
             <Border x:Name="plate" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="4" Padding="{TemplateBinding Padding}">
                 <ContentPresenter RecognizesAccessKey="True" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
@@ -248,7 +249,22 @@
         <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/><Setter Property="Background" Value="{StaticResource ControlFillSecondaryBrush}"/>
         <Setter Property="Height" Value="4"/>
         <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ProgressBar">
-            <Grid x:Name="PART_Track" Background="{TemplateBinding Background}"><Border x:Name="PART_Indicator" Background="{TemplateBinding Foreground}" HorizontalAlignment="Left" CornerRadius="2"/></Grid>
+            <Grid x:Name="PART_Track" Background="{TemplateBinding Background}" ClipToBounds="True">
+                <Border x:Name="PART_Indicator" Background="{TemplateBinding Foreground}" HorizontalAlignment="Left" CornerRadius="2"/>
+                <Border x:Name="BusyIndicator" Width="80" HorizontalAlignment="Left" Background="{TemplateBinding Foreground}" CornerRadius="2" Visibility="Collapsed">
+                    <Border.RenderTransform><TranslateTransform X="-80"/></Border.RenderTransform>
+                </Border>
+            </Grid>
+            <ControlTemplate.Triggers>
+                <Trigger Property="IsIndeterminate" Value="True">
+                    <Setter TargetName="PART_Indicator" Property="Visibility" Value="Collapsed"/>
+                    <Setter TargetName="BusyIndicator" Property="Visibility" Value="Visible"/>
+                    <Trigger.EnterActions><BeginStoryboard x:Name="BusyAnimation"><Storyboard RepeatBehavior="Forever">
+                        <DoubleAnimation Storyboard.TargetName="BusyIndicator" Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.X)" From="-80" To="900" Duration="0:0:1.8"/>
+                    </Storyboard></BeginStoryboard></Trigger.EnterActions>
+                    <Trigger.ExitActions><StopStoryboard BeginStoryboardName="BusyAnimation"/></Trigger.ExitActions>
+                </Trigger>
+            </ControlTemplate.Triggers>
         </ControlTemplate></Setter.Value></Setter>
     </Style>
     <Style TargetType="Slider"><Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/><Setter Property="Height" Value="28"/></Style>
@@ -312,7 +328,6 @@
         <Setter Property="Padding" Value="10,5"/><Setter Property="CornerRadius" Value="4"/>
     </Style>
     <Style x:Key="PillControlBorder" TargetType="Border" BasedOn="{StaticResource CardBorder}">
-        <Setter Property="Padding" Value="10,5"/><Setter Property="CornerRadius" Value="4"/>
         <Setter Property="Padding" Value="0"/>
     </Style>
     <Style x:Key="MenuPopupBorder" TargetType="Border" BasedOn="{StaticResource CardBorder}">

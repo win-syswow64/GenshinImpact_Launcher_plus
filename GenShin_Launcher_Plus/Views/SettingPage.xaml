@@ -1,577 +1,352 @@
 ﻿<UserControl x:Class="GenShin_Launcher_Plus.Views.SettingPage"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:GenShin_Launcher_Plus.Controls"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:local="clr-namespace:GenShin_Launcher_Plus.Views"
-             mc:Ignorable="d">
+             mc:Ignorable="d" FontFamily="{StaticResource DefaultFont}" Background="Transparent">
     <Grid>
         <local:GameSettingsPanel Visibility="{Binding GameSettingsVisible}"/>
         <Grid Visibility="{Binding ProgramSettingsVisible}">
-        <Grid.ColumnDefinitions><ColumnDefinition Width="190"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-        <!-- Categories remain visible while the selected settings scroll. -->
-        <Border Grid.Column="0" Style="{StaticResource SubPageHeader}">
-            <Grid>
-            <StackPanel>
-                <!-- Pinned to the left: a fixed-width button in a vertical stack would
-                     otherwise be centred by Stretch. -->
-                <Button Style="{StaticResource IconButton}" Width="36" Height="36"
-                        Content="&#xE72B;" Foreground="#D9FFFFFF"
-                        Command="{Binding ThisPageRemoveCommand}" ToolTip="{Binding languages.BackToolTip}"
-                        HorizontalAlignment="Left" VerticalAlignment="Center" Margin="0,0,8,10"/>
-                <!-- Game mode tabs -->
-                <RadioButton Style="{StaticResource NavButton}"
-                             IsChecked="{Binding FlipViewSelectedIndex, Converter={StaticResource IndexEquals}, ConverterParameter=0, Mode=OneWay}"
-                             Command="{Binding SwitchGameSettingsCommand}" GroupName="GameTab"
-                             Visibility="{Binding GameSettingsVisible}">
-                    <TextBlock Text="{Binding languages.GameSettingsTab}" FontSize="13"/>
-                </RadioButton>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="220"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
 
-                <RadioButton Style="{StaticResource NavButton}"
-                             IsChecked="{Binding FlipViewSelectedIndex, Converter={StaticResource IndexEquals}, ConverterParameter=1, Mode=OneWay}"
-                             Command="{Binding SwitchAccountCommand}" GroupName="GameTab"
-                             Visibility="{Binding GameSettingsVisible}">
-                    <TextBlock Text="{Binding languages.AccountManageTab}" FontSize="13"/>
-                </RadioButton>
-                <!-- Program mode tabs -->
-                <RadioButton Style="{StaticResource NavButton}"
-                             IsChecked="{Binding FlipViewSelectedIndex, Converter={StaticResource IndexEquals}, ConverterParameter=2, Mode=OneWay}"
-                             Command="{Binding SwitchThemeSettingsCommand}" GroupName="ProgramTab"
-                             Visibility="{Binding ProgramSettingsVisible}">
-                    <TextBlock Text="{Binding languages.ThemeSettingsTab}" FontSize="13"/>
-                </RadioButton>
-                <RadioButton Style="{StaticResource NavButton}"
-                             IsChecked="{Binding FlipViewSelectedIndex, Converter={StaticResource IndexEquals}, ConverterParameter=3, Mode=OneWay}"
-                             Command="{Binding SwitchLanguageSettingsCommand}" GroupName="ProgramTab"
-                             Visibility="{Binding ProgramSettingsVisible}">
-                    <TextBlock Text="{Binding languages.LanguageSettingsTab}" FontSize="13"/>
-                </RadioButton>
-                <RadioButton Style="{StaticResource NavButton}"
-                             IsChecked="{Binding FlipViewSelectedIndex, Converter={StaticResource IndexEquals}, ConverterParameter=4, Mode=OneWay}"
-                             Command="{Binding SwitchFunctionSettingsCommand}" GroupName="ProgramTab"
-                             Visibility="{Binding ProgramSettingsVisible}">
-                    <TextBlock Text="{Binding languages.FunctionSettingsTab}" FontSize="13"/>
-                </RadioButton>
-                <RadioButton Style="{StaticResource NavButton}"
-                             IsChecked="{Binding FlipViewSelectedIndex, Converter={StaticResource IndexEquals}, ConverterParameter=5, Mode=OneWay}"
-                             Command="{Binding SwitchProgramSettingsTabCommand}" GroupName="ProgramTab"
-                             Visibility="{Binding ProgramSettingsVisible}">
-                    <TextBlock Text="{Binding languages.ProgramSettingsTab}" FontSize="13"/>
-                </RadioButton>
-                <Button Content="{Binding languages.SaveBtn}"
-                        Style="{StaticResource PrimaryButton}"
-                        Command="{Binding SaveSettingsCommand}"
-                        Margin="16,6,0,6" Padding="20,0" Height="32"
-                        VerticalAlignment="Center"/>
-            </StackPanel>
-            </Grid>
-        </Border>
+            <!-- Left Settings Category Pane (Starward-style) -->
+            <Border Grid.Column="0" Background="#48141414" BorderBrush="{StaticResource ControlStrokeDividerBrush}" BorderThickness="0,0,1,0" Padding="14,20,14,20">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
 
-        <!-- Tab Content -->
-        <Grid Grid.Column="1" Margin="16,20,20,20" IsEnabled="{Binding IsPageEnabled}" Background="{StaticResource AppSurfaceBrush}" ClipToBounds="True">
-            <TabControl SelectedIndex="{Binding FlipViewSelectedIndex}"
-                        BorderThickness="0" Background="Transparent" Padding="0">
-                <TabControl.Template>
-                    <ControlTemplate TargetType="TabControl">
-                        <ContentPresenter ContentSource="SelectedContent"/>
-                    </ControlTemplate>
-                </TabControl.Template>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="2,0,0,18">
+                        <ui:Button Style="{StaticResource IconButton}" Width="34" Height="34"
+                                   Content="&#xE72B;" Foreground="{DynamicResource TextFillSecondaryBrush}"
+                                   Command="{Binding ThisPageRemoveCommand}" ToolTip="{Binding languages.BackToolTip}"
+                                   AutomationProperties.Name="返回"/>
+                        <TextBlock Text="程序设置" FontSize="19" FontWeight="SemiBold" Foreground="{StaticResource TextFillBrush}"
+                                   VerticalAlignment="Center" Margin="8,0,0,0"/>
+                    </StackPanel>
 
-                <!-- Tab 0: Game Settings -->
-                <TabItem>
-                    <TabItem.Template><ControlTemplate TargetType="TabItem"><ContentPresenter/></ControlTemplate></TabItem.Template>
-                    <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="24,16,24,24">
-                        <StackPanel MaxWidth="600">
-                            <TextBlock Style="{StaticResource SectionHeaderText}" Text="{Binding languages.CustomResolutionHeader}"/>
-                            <Grid Margin="0,0,0,12">
-                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                <TextBox Grid.Column="0" Text="{Binding Width}" Style="{StaticResource InputTextBox}"/>
-                                <TextBlock Grid.Column="1" Text=" x " Foreground="#99FFFFFF" VerticalAlignment="Center" Margin="8,0"/>
-                                <TextBox Grid.Column="2" Text="{Binding Height}" Style="{StaticResource InputTextBox}"/>
-                                <Button Grid.Column="3" Content="&#xE710;" Style="{StaticResource IconButton}" Width="36" Height="36" Command="{Binding SaveDisplaySizeCommand}" ToolTip="{Binding languages.AddPresetToolTip}"/>
-                            </Grid>
-                            <TextBlock Style="{StaticResource SectionHeaderText}" Text="{Binding languages.PresetResolutionHeader}"/>
-                            <TextBlock Text="{Binding StartupSettingsStatus}" Foreground="{DynamicResource AccentBrush}" TextWrapping="Wrap" Margin="0,0,0,8"/>
-                            <Grid Margin="0,0,0,12">
-                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                <ComboBox Grid.Column="0" Style="{StaticResource DarkComboBox}" DisplayMemberPath="SizeName" SelectedIndex="{Binding DisplaySizeIndex}" ItemsSource="{Binding DisplaySizeLists}" SelectedValue="{Binding SwitchSize, Mode=OneWayToSource}"/>
-                                <Button Grid.Column="1" Content="&#xE74D;" Style="{StaticResource IconButton}" Width="36" Height="36" Command="{Binding RemoveDisplaySizeCommand}" Margin="8,0,0,0"/>
-                            </Grid>
-                            <TextBlock Style="{StaticResource SectionHeaderText}" Text="{Binding languages.WindowModeHeader}"/>
-                            <ComboBox Style="{StaticResource DarkComboBox}" DisplayMemberPath="GameWindowMode" SelectedIndex="{Binding FullSize}" ItemsSource="{Binding GameWindowModeList}" Margin="0,0,0,12"/>
-                            <CheckBox Content="{Binding languages.BorderlessCkB}" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding IsPopup}" Margin="0,0,0,12"/>
-                            <TextBlock Style="{StaticResource SectionHeaderText}" Text="{Binding languages.GameDirectoryHeader}"/>
-                            <Grid>
-                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                <TextBox Grid.Column="0" Style="{StaticResource InputTextBox}" Text="{Binding GamePath}" IsReadOnly="True" AutomationProperties.Name="游戏安装目录"/>
-                                <Button Grid.Column="1"
-                                        Content="&#xE838;"
-                                        Style="{StaticResource IconButton}"
-                                        Width="36" Height="36"
-                                        Command="{Binding ChooseGamePathCommand}"
-                                        ToolTip="{Binding languages.GameDirectoryHeader}"
-                                        Margin="8,0,0,0"/>
-                            </Grid>
+                    <StackPanel Grid.Row="1">
+                        <!-- Game mode tabs (kept for compatibility) -->
+                        <RadioButton Style="{StaticResource NavButton}"
+                                     IsChecked="{Binding FlipViewSelectedIndex, Converter={StaticResource IndexEquals}, ConverterParameter=0, Mode=OneWay}"
+                                     Command="{Binding SwitchGameSettingsCommand}" GroupName="GameTab"
+                                     Visibility="{Binding GameSettingsVisible}">
+                            <TextBlock Text="{Binding languages.GameSettingsTab}" FontSize="13.5"/>
+                        </RadioButton>
+                        <RadioButton Style="{StaticResource NavButton}"
+                                     IsChecked="{Binding FlipViewSelectedIndex, Converter={StaticResource IndexEquals}, ConverterParameter=1, Mode=OneWay}"
+                                     Command="{Binding SwitchAccountCommand}" GroupName="GameTab"
+                                     Visibility="{Binding GameSettingsVisible}">
+                            <TextBlock Text="{Binding languages.AccountManageTab}" FontSize="13.5"/>
+                        </RadioButton>
 
-                            <TextBlock Style="{StaticResource SectionHeaderText}" Text="启动与游戏设置" Margin="0,16,0,8"/>
-                            <Border Style="{StaticResource SettingsSectionCard}" Padding="12" Margin="0,0,0,8">
+                        <!-- Program mode tabs -->
+                        <RadioButton Style="{StaticResource NavButton}"
+                                     IsChecked="{Binding FlipViewSelectedIndex, Converter={StaticResource IndexEquals}, ConverterParameter=2, Mode=OneWay}"
+                                     Command="{Binding SwitchThemeSettingsCommand}" GroupName="ProgramTab"
+                                     Visibility="{Binding ProgramSettingsVisible}">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE790;" FontFamily="{StaticResource IconFont}" FontSize="15" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                <TextBlock Text="{Binding languages.ThemeSettingsTab}" FontSize="13.5" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </RadioButton>
+                        <RadioButton Style="{StaticResource NavButton}"
+                                     IsChecked="{Binding FlipViewSelectedIndex, Converter={StaticResource IndexEquals}, ConverterParameter=3, Mode=OneWay}"
+                                     Command="{Binding SwitchLanguageSettingsCommand}" GroupName="ProgramTab"
+                                     Visibility="{Binding ProgramSettingsVisible}">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE774;" FontFamily="{StaticResource IconFont}" FontSize="15" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                <TextBlock Text="{Binding languages.LanguageSettingsTab}" FontSize="13.5" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </RadioButton>
+                        <RadioButton Style="{StaticResource NavButton}"
+                                     IsChecked="{Binding FlipViewSelectedIndex, Converter={StaticResource IndexEquals}, ConverterParameter=4, Mode=OneWay}"
+                                     Command="{Binding SwitchFunctionSettingsCommand}" GroupName="ProgramTab"
+                                     Visibility="{Binding ProgramSettingsVisible}">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE71D;" FontFamily="{StaticResource IconFont}" FontSize="15" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                <TextBlock Text="{Binding languages.FunctionSettingsTab}" FontSize="13.5" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </RadioButton>
+                        <RadioButton Style="{StaticResource NavButton}"
+                                     IsChecked="{Binding FlipViewSelectedIndex, Converter={StaticResource IndexEquals}, ConverterParameter=5, Mode=OneWay}"
+                                     Command="{Binding SwitchProgramSettingsTabCommand}" GroupName="ProgramTab"
+                                     Visibility="{Binding ProgramSettingsVisible}">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE713;" FontFamily="{StaticResource IconFont}" FontSize="15" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                <TextBlock Text="{Binding languages.ProgramSettingsTab}" FontSize="13.5" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </RadioButton>
+                    </StackPanel>
+
+                    <ui:Button Grid.Row="2" Content="{Binding languages.SaveBtn}"
+                               Style="{StaticResource PrimaryButton}"
+                               Command="{Binding SaveSettingsCommand}"
+                               Height="36" Margin="0,12,0,0"/>
+                </Grid>
+            </Border>
+
+            <!-- Tab Content -->
+            <Grid Grid.Column="1" IsEnabled="{Binding IsPageEnabled}" ClipToBounds="True">
+                <TabControl SelectedIndex="{Binding FlipViewSelectedIndex}" BorderThickness="0" Background="Transparent" Padding="0">
+                    <TabControl.Template>
+                        <ControlTemplate TargetType="TabControl">
+                            <ContentPresenter ContentSource="SelectedContent"/>
+                        </ControlTemplate>
+                    </TabControl.Template>
+
+                    <!-- Tab 0: Game Settings (legacy fallback) -->
+                    <TabItem>
+                        <TabItem.Template><ControlTemplate TargetType="TabItem"><ContentPresenter/></ControlTemplate></TabItem.Template>
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="28,22,28,28">
+                            <Border Style="{StaticResource GlassCardBorder}" MaxWidth="740" HorizontalAlignment="Left" VerticalAlignment="Top">
                                 <StackPanel>
-                                    <TextBlock Text="第三方启动工具" Foreground="White" FontWeight="SemiBold"/>
-                                    <Grid Margin="0,8,0,6">
+                                    <TextBlock Style="{StaticResource SectionHeaderText}" Text="{Binding languages.CustomResolutionHeader}" Margin="0,0,0,10"/>
+                                    <Grid Margin="0,0,0,12">
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                        <TextBox Grid.Column="0" Text="{Binding Width}" Style="{StaticResource InputTextBox}"/>
+                                        <TextBlock Grid.Column="1" Text=" × " Foreground="{DynamicResource TextFillTertiaryBrush}" VerticalAlignment="Center" Margin="8,0"/>
+                                        <TextBox Grid.Column="2" Text="{Binding Height}" Style="{StaticResource InputTextBox}"/>
+                                        <ui:Button Grid.Column="3" Content="&#xE710;" Style="{StaticResource IconButton}" Width="36" Height="36" Command="{Binding SaveDisplaySizeCommand}" ToolTip="{Binding languages.AddPresetToolTip}" Margin="8,0,0,0"/>
+                                    </Grid>
+                                    <TextBlock Style="{StaticResource SectionHeaderText}" Text="{Binding languages.PresetResolutionHeader}" Margin="0,0,0,6"/>
+                                    <TextBlock Text="{Binding StartupSettingsStatus}" Foreground="{DynamicResource AccentBrush}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                                    <Grid Margin="0,0,0,12">
                                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                        <TextBox Grid.Column="0" Style="{StaticResource InputTextBox}" Text="{Binding ThirdPartyToolPath, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding ThirdPartyToolEnabled}"/>
-                                        <Button Grid.Column="1" Content="选择" Style="{StaticResource SecondaryButton}" Margin="8,0,0,0" Command="{Binding ChooseThirdPartyToolCommand}"/>
+                                        <ComboBox Grid.Column="0" Style="{StaticResource DarkComboBox}" DisplayMemberPath="SizeName" SelectedIndex="{Binding DisplaySizeIndex}" ItemsSource="{Binding DisplaySizeLists}" SelectedValue="{Binding SwitchSize, Mode=OneWayToSource}"/>
+                                        <ui:Button Grid.Column="1" Content="&#xE74D;" Style="{StaticResource IconButton}" Width="36" Height="36" Command="{Binding RemoveDisplaySizeCommand}" Margin="8,0,0,0"/>
                                     </Grid>
-                                    <CheckBox Content="使用已选择的第三方工具启动" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding UseThirdPartyTool}" Margin="0,0,0,6"/>
-                                    <CheckBox Content="通过 CMD 启动并跟踪真实游戏进程" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding StartGameWithCommandShell}" Margin="0,0,0,6"/>
-                                    <TextBlock Text="自定义启动参数（仅用于当前游戏/服务器）" Foreground="#99FFFFFF" FontSize="11"/>
-                                    <TextBox Style="{StaticResource InputTextBox}" Text="{Binding LaunchArguments, UpdateSourceTrigger=PropertyChanged}" Margin="0,4,0,6"/>
-                                    <CheckBox Content="启用 DX12（以官方能力配置为准）" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding EnableDX12}" Visibility="{Binding DX12Visible, Converter={StaticResource BoolToVis}}"/>
-                                    <TextBlock Text="{Binding DX12StatusText}" Foreground="#99FFFFFF" FontSize="11" Margin="0,3,0,6" TextWrapping="Wrap"/>
-                                     <Button Content="重新获取 DX12 能力" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Left" Command="{Binding RefreshDX12Command}" Margin="0,0,0,8"/>
-                                     <CheckBox Content="原神 HDR" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding EnableGenshinHDR}" Visibility="{Binding GenshinHdrVisible, Converter={StaticResource BoolToVis}}"/>
-                                     <Grid Visibility="{Binding GenshinHdrVisible, Converter={StaticResource BoolToVis}}" Margin="0,4,0,0">
-                                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="110"/><ColumnDefinition Width="*"/><ColumnDefinition Width="110"/><ColumnDefinition Width="*"/><ColumnDefinition Width="110"/></Grid.ColumnDefinitions>
-                                         <TextBlock Grid.Column="0" Text="峰值亮度" Foreground="#99FFFFFF" VerticalAlignment="Center" FontSize="11"/>
-                                         <TextBox Grid.Column="1" Style="{StaticResource InputTextBox}" Text="{Binding HdrMaxLuminance, UpdateSourceTrigger=PropertyChanged}" Margin="4,0,8,0"/>
-                                         <TextBlock Grid.Column="2" Text="场景白" Foreground="#99FFFFFF" VerticalAlignment="Center" FontSize="11"/>
-                                         <TextBox Grid.Column="3" Style="{StaticResource InputTextBox}" Text="{Binding HdrSceneLuminance, UpdateSourceTrigger=PropertyChanged}" Margin="4,0,8,0"/>
-                                         <TextBlock Grid.Column="4" Text="界面白" Foreground="#99FFFFFF" VerticalAlignment="Center" FontSize="11"/>
-                                         <TextBox Grid.Column="5" Style="{StaticResource InputTextBox}" Text="{Binding HdrUiLuminance, UpdateSourceTrigger=PropertyChanged}" Margin="4,0,0,0"/>
-                                     </Grid>
-                                     <Grid Visibility="{Binding GameResolutionVisible, Converter={StaticResource BoolToVis}}" Margin="0,10,0,0">
-                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                                        <TextBox Grid.Column="0" Style="{StaticResource InputTextBox}" Text="{Binding GameSettingWidth, UpdateSourceTrigger=PropertyChanged}"/>
-                                        <TextBlock Grid.Column="1" Text=" × " Foreground="#99FFFFFF" VerticalAlignment="Center" Margin="8,0"/>
-                                        <TextBox Grid.Column="2" Style="{StaticResource InputTextBox}" Text="{Binding GameSettingHeight, UpdateSourceTrigger=PropertyChanged}"/>
+                                    <TextBlock Style="{StaticResource SectionHeaderText}" Text="{Binding languages.WindowModeHeader}" Margin="0,0,0,8"/>
+                                    <ComboBox Style="{StaticResource DarkComboBox}" DisplayMemberPath="GameWindowMode" SelectedIndex="{Binding FullSize}" ItemsSource="{Binding GameWindowModeList}" Margin="0,0,0,12"/>
+                                    <ui:ToggleSwitch Content="{Binding languages.BorderlessCkB}" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding IsPopup}" Margin="0,0,0,12"/>
+                                    <TextBlock Style="{StaticResource SectionHeaderText}" Text="{Binding languages.GameDirectoryHeader}" Margin="0,0,0,8"/>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                        <TextBox Grid.Column="0" Style="{StaticResource InputTextBox}" Text="{Binding GamePath}" IsReadOnly="True" AutomationProperties.Name="游戏安装目录"/>
+                                        <ui:Button Grid.Column="1" Content="&#xE838;" Style="{StaticResource IconButton}" Width="36" Height="36" Command="{Binding ChooseGamePathCommand}" ToolTip="{Binding languages.GameDirectoryHeader}" Margin="8,0,0,0"/>
                                     </Grid>
-                                    <CheckBox Content="游戏全屏" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding GameSettingFullscreen}" Visibility="{Binding GameResolutionVisible, Converter={StaticResource BoolToVis}}" Margin="0,6,0,0"/>
-                                    <Grid Visibility="{Binding GameFpsVisible, Converter={StaticResource BoolToVis}}" Margin="0,8,0,0">
-                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="180"/></Grid.ColumnDefinitions>
-                                        <TextBlock Text="游戏帧率" Foreground="#D9FFFFFF" VerticalAlignment="Center"/>
-                                        <ComboBox Grid.Column="1" Style="{StaticResource DarkComboBox}" ItemsSource="{Binding GameSettingFpsOptions}" SelectedItem="{Binding GameSettingFps}"/>
-                                    </Grid>
-                                    <Grid Visibility="{Binding GameVoiceVisible, Converter={StaticResource BoolToVis}}" Margin="0,8,0,0">
-                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="180"/></Grid.ColumnDefinitions>
-                                        <TextBlock Text="游戏语音" Foreground="#D9FFFFFF" VerticalAlignment="Center"/>
-                                        <ComboBox Grid.Column="1" Style="{StaticResource DarkComboBox}" ItemsSource="{Binding GameVoiceLanguageOptions}" SelectedIndex="{Binding GameSettingVoiceLanguage}"/>
-                                    </Grid>
-                                    <Button Content="保存游戏设置" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Left" Command="{Binding SaveGameSettingsCommand}" Margin="0,12,0,0"/>
                                 </StackPanel>
                             </Border>
+                        </ScrollViewer>
+                    </TabItem>
 
-                            <TextBlock Style="{StaticResource SectionHeaderText}" Text="下载与资源策略" Margin="0,16,0,8"/>
-                            <Grid Margin="0,0,0,8">
-                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="220"/></Grid.ColumnDefinitions>
-                                <TextBlock Text="下载模式" Foreground="#D9FFFFFF" VerticalAlignment="Center"/>
-                                <ComboBox Grid.Column="1" Style="{StaticResource DarkComboBox}"
-                                          ItemsSource="{Binding DownloadModeOptions}"
-                                          DisplayMemberPath="DisplayName"
-                                          SelectedValuePath="Value"
-                                          SelectedValue="{Binding SelectedDownloadMode, UpdateSourceTrigger=PropertyChanged}"/>
-                            </Grid>
-                            <Grid Margin="0,0,0,8">
-                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="220"/></Grid.ColumnDefinitions>
-                                <TextBlock Text="限速（KB/s，0 为不限速）" Foreground="#D9FFFFFF" VerticalAlignment="Center"/>
-                                <TextBox Grid.Column="1" Style="{StaticResource InputTextBox}" Text="{Binding DownloadRateLimitKB, UpdateSourceTrigger=PropertyChanged}"/>
-                            </Grid>
-                            <CheckBox Content="允许跨服务器硬链接复用相同资源" Style="{StaticResource ToggleSwitch}"
-                                      IsChecked="{Binding EnableHardLinkReuse}" Margin="0,0,0,8"/>
-                            <CheckBox Content="启用资源黑名单（Config/resource_blacklist.txt）" Style="{StaticResource ToggleSwitch}"
-                                      IsChecked="{Binding EnableResourceBlacklist}" Margin="0,0,0,8"/>
-
-                            <!-- Game health actions intentionally live with the installation path, not on the dashboard. -->
-                            <TextBlock Style="{StaticResource SectionHeaderText}" Text="游戏维护" Margin="0,20,0,8"/>
-                            <Border Style="{StaticResource SettingsSectionCard}">
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="Auto"/>
-                                    </Grid.ColumnDefinitions>
-                                    <StackPanel VerticalAlignment="Center">
-                                        <TextBlock Text="校验与修复游戏资源" Foreground="White" FontWeight="SemiBold" FontSize="13"/>
-                                        <TextBlock Text="检查已安装文件；发现问题后可重新下载缺失或损坏的资源。" Foreground="#99FFFFFF" FontSize="11.5" Margin="0,5,12,0" TextWrapping="Wrap"/>
-                                    </StackPanel>
-                                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                                        <Button Style="{StaticResource SecondaryButton}" Content="校验游戏" Margin="0,0,8,0"
-                                                Command="{Binding DataContext.VerifyGameCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                IsEnabled="{Binding DataContext.CanVerifyGame, RelativeSource={RelativeSource AncestorType=Window}}"/>
-                                        <Button Style="{StaticResource PrimaryButton}" Content="修复游戏"
-                                                Command="{Binding DataContext.RepairGameCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                IsEnabled="{Binding DataContext.CanRepairGame, RelativeSource={RelativeSource AncestorType=Window}}"/>
-                                    </StackPanel>
+                    <!-- Tab 1: Account Management (legacy fallback) -->
+                    <TabItem>
+                        <TabItem.Template><ControlTemplate TargetType="TabItem"><ContentPresenter/></ControlTemplate></TabItem.Template>
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="28,22,28,28">
+                            <StackPanel MaxWidth="740" HorizontalAlignment="Left">
+                                <TextBlock Style="{StaticResource SectionHeaderText}" Text="{Binding languages.AccountListHeader}" Margin="0,0,0,12"/>
+                                <Grid Margin="0,0,0,12">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                    <TextBox Grid.Column="0" Style="{StaticResource InputTextBox}" Text="{Binding AccountName, UpdateSourceTrigger=PropertyChanged}"/>
+                                    <ui:Button Grid.Column="1" Content="{Binding languages.SaveBtn}" Style="{StaticResource PrimaryButton}" Command="{Binding SaveCurrentAccountCommand}" Height="34" Padding="18,0" Margin="8,0,0,0"/>
                                 </Grid>
-                            </Border>
-
-                            <!-- Audio Language Packs -->
-                            <TextBlock Style="{StaticResource SectionHeaderText}" Text="音频语言包" Margin="0,16,0,0"/>
-                            <TextBlock Text="{Binding AudioPackDisplayText}" Foreground="#99FFFFFF" FontSize="12" Margin="0,0,0,8"/>
-                            <StackPanel IsEnabled="{Binding AudioPackPanelEnabled}">
-                                <ItemsControl ItemsSource="{Binding AudioPacks}">
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate>
-                                            <Grid Margin="0,0,0,6">
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="*"/>
-                                                    <ColumnDefinition Width="Auto"/>
-                                                    <ColumnDefinition Width="Auto"/>
-                                                </Grid.ColumnDefinitions>
-                                                <TextBlock Grid.Column="0"
-                                                           Text="{Binding DisplayName}"
-                                                           Foreground="#D9FFFFFF"
-                                                           VerticalAlignment="Center"/>
-                                                <CheckBox Grid.Column="1"
-                                                          IsChecked="{Binding IsSelected, Mode=OneWay}"
-                                                          Style="{StaticResource ToggleSwitch}"
-                                                          Command="{Binding DataContext.ToggleAudioPackCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                          CommandParameter="{Binding}"
-                                                          Margin="0,0,10,0"
-                                                          VerticalAlignment="Center"/>
-                                                <Button Grid.Column="2"
-                                                        Content="{Binding ButtonText}"
-                                                        Style="{StaticResource SecondaryButton}"
-                                                        Width="78" Height="32"
-                                                        Padding="0"
-                                                        FontSize="12"
-                                                        Command="{Binding DataContext.InstallAudioPackCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                        CommandParameter="{Binding Field}"
-                                                        IsEnabled="{Binding CanInstall}"/>
-                                            </Grid>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                            </StackPanel>
-                            <!-- Audio download progress -->
-                            <Border Visibility="{Binding IsAudioDownloading, Converter={StaticResource BoolToVis}}" Background="{StaticResource RailItemActiveBrush}" CornerRadius="8" Padding="12,8" Margin="0,8,0,0">
-                                <StackPanel>
-                                    <TextBlock Text="{Binding AudioInstallService.StatusText}" Foreground="#D9FFFFFF" FontSize="12"/>
-                                    <ProgressBar Value="{Binding AudioInstallService.ProgressPercent}" Maximum="100" Height="4" Margin="0,4,0,0"
-                                                 Foreground="{DynamicResource AccentBrush}" Background="{StaticResource RailItemActiveBrush}"/>
-                                </StackPanel>
-                            </Border>
-                            <TextBlock Text="{Binding AudioPackStatusText}" Foreground="#99FFFFFF" FontSize="11" Margin="0,4,0,0"/>
-                        </StackPanel>
-                    </ScrollViewer>
-                </TabItem>
-
-                <!-- Tab 1: Account Management -->
-                <TabItem>
-                    <TabItem.Template><ControlTemplate TargetType="TabItem"><ContentPresenter/></ControlTemplate></TabItem.Template>
-                    <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="24,16,24,24">
-                        <StackPanel MaxWidth="680">
-                            <TextBlock Style="{StaticResource SectionHeaderText}" Text="{Binding languages.AccountListHeader}"/>
-                            <Grid Margin="0,0,0,12">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="Auto"/>
-                                </Grid.ColumnDefinitions>
-                                <TextBox Grid.Column="0"
-                                         Style="{StaticResource InputTextBox}"
-                                         Text="{Binding AccountName, UpdateSourceTrigger=PropertyChanged}"/>
-                                <Button Grid.Column="1"
-                                        Content="{Binding languages.SaveBtn}"
-                                        Style="{StaticResource PrimaryButton}"
-                                        Command="{Binding SaveCurrentAccountCommand}"
-                                        Height="36"
-                                        Padding="18,0"
-                                        Margin="8,0,0,0"/>
-                            </Grid>
-
-                            <Border Style="{StaticResource CardBorder}">
-                                <ListBox Style="{StaticResource DarkListBox}"
-                                         ItemContainerStyle="{StaticResource DarkListBoxItem}"
-                                         ItemsSource="{Binding UserLists}"
-                                         SelectedItem="{Binding SelectedAccount, Mode=TwoWay}">
-                                    <ListBox.ItemTemplate>
-                                        <DataTemplate>
-                                            <Grid Margin="0,4">
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="*"/>
-                                                    <ColumnDefinition Width="Auto"/>
-                                                </Grid.ColumnDefinitions>
-                                                <StackPanel Grid.Column="0">
-                                                    <TextBlock Text="{Binding DisplayName}"
-                                                               Foreground="White"
-                                                               FontSize="14"
-                                                               FontWeight="SemiBold"/>
-                                                    <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
-                                                        <TextBlock Text="{Binding GameBiz}" Foreground="#99FFFFFF" FontSize="11"/>
-                                                        <TextBlock Text="  UID " Foreground="#5CFFFFFF" FontSize="11"/>
-                                                        <TextBlock Text="{Binding Uid}" Foreground="#99FFFFFF" FontSize="11"/>
-                                                        <TextBlock Text="  " Foreground="#5CFFFFFF" FontSize="11"/>
-                                                        <TextBlock Text="{Binding SavedAt}" Foreground="#5CFFFFFF" FontSize="11"/>
+                                <Border Style="{StaticResource CardBorder}">
+                                    <ListBox Style="{StaticResource DarkListBox}" ItemContainerStyle="{StaticResource DarkListBoxItem}" ItemsSource="{Binding UserLists}" SelectedItem="{Binding SelectedAccount, Mode=TwoWay}">
+                                        <ListBox.ItemTemplate>
+                                            <DataTemplate>
+                                                <Grid Margin="0,2">
+                                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                                    <StackPanel Grid.Column="0">
+                                                        <TextBlock Text="{Binding DisplayName}" Foreground="{DynamicResource TextFillBrush}" FontSize="14" FontWeight="SemiBold"/>
+                                                        <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
+                                                            <TextBlock Text="{Binding GameBiz}" Foreground="{DynamicResource TextFillTertiaryBrush}" FontSize="11"/>
+                                                            <TextBlock Text="  UID " Foreground="{DynamicResource ControlStrokeSecondaryBrush}" FontSize="11"/>
+                                                            <TextBlock Text="{Binding Uid}" Foreground="{DynamicResource TextFillTertiaryBrush}" FontSize="11"/>
+                                                        </StackPanel>
                                                     </StackPanel>
-                                                </StackPanel>
-                                                <TextBlock Grid.Column="1"
-                                                           Text="&#xE73E;"
-                                                           FontFamily="{StaticResource IconFont}"
-                                                           Foreground="{DynamicResource AccentBrush}"
-                                                           VerticalAlignment="Center">
-                                                    <TextBlock.Style>
-                                                        <Style TargetType="TextBlock">
-                                                            <Setter Property="Visibility" Value="Collapsed"/>
-                                                            <Style.Triggers>
-                                                                <DataTrigger Binding="{Binding IsCurrent}" Value="True">
-                                                                    <Setter Property="Visibility" Value="Visible"/>
-                                                                </DataTrigger>
-                                                            </Style.Triggers>
-                                                        </Style>
-                                                    </TextBlock.Style>
-                                                </TextBlock>
-                                            </Grid>
-                                        </DataTemplate>
-                                    </ListBox.ItemTemplate>
-                                </ListBox>
-                            </Border>
-
-                            <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
-                                <Button Content="{Binding languages.SwitchAccountButton}"
-                                        Style="{StaticResource PrimaryButton}"
-                                        Command="{Binding ApplySelectedAccountCommand}"
-                                        Height="36"
-                                        Padding="18,0"/>
-                                <Button Content="{Binding languages.DelUserBtn}"
-                                        Style="{StaticResource SecondaryButton}"
-                                        Command="{Binding DeleteUserCommand}"
-                                        Height="36"
-                                        Padding="18,0"
-                                        Margin="8,0,0,0"/>
-                            </StackPanel>
-                        </StackPanel>
-                    </ScrollViewer>
-                </TabItem>
-
-                <!-- Tab 3: Theme Settings -->
-                <TabItem>
-                    <TabItem.Template><ControlTemplate TargetType="TabItem"><ContentPresenter/></ControlTemplate></TabItem.Template>
-                    <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="24,16,24,24">
-                        <StackPanel MaxWidth="600">
-                            <TextBlock Style="{StaticResource SectionHeaderText}" Text="{Binding languages.ThemeColorHeader}"/>
-                            <WrapPanel Margin="0,0,0,20">
-                                <Border Width="28" Height="28" CornerRadius="14" Background="#FF69B4"
-                                        Cursor="Hand" Margin="0,0,8,8" Tag="#FF69B4"
-                                        MouseLeftButtonDown="AccentColor_Click">
-                                    <Border.Style>
-                                        <Style TargetType="Border">
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding AccentColorIndex}" Value="0">
-                                                    <Setter Property="BorderBrush" Value="White"/>
-                                                    <Setter Property="BorderThickness" Value="2"/>
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </Border.Style>
-                                </Border>
-                                <Border Width="28" Height="28" CornerRadius="14" Background="#4B7BEC"
-                                        Cursor="Hand" Margin="0,0,8,8" Tag="#4B7BEC"
-                                        MouseLeftButtonDown="AccentColor_Click">
-                                    <Border.Style>
-                                        <Style TargetType="Border">
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding AccentColorIndex}" Value="1">
-                                                    <Setter Property="BorderBrush" Value="White"/>
-                                                    <Setter Property="BorderThickness" Value="2"/>
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </Border.Style>
-                                </Border>
-                                <Border Width="28" Height="28" CornerRadius="14" Background="#A855F7"
-                                        Cursor="Hand" Margin="0,0,8,8" Tag="#A855F7"
-                                        MouseLeftButtonDown="AccentColor_Click">
-                                    <Border.Style>
-                                        <Style TargetType="Border">
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding AccentColorIndex}" Value="2">
-                                                    <Setter Property="BorderBrush" Value="White"/>
-                                                    <Setter Property="BorderThickness" Value="2"/>
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </Border.Style>
-                                </Border>
-                                <Border Width="28" Height="28" CornerRadius="14" Background="#22C55E"
-                                        Cursor="Hand" Margin="0,0,8,8" Tag="#22C55E"
-                                        MouseLeftButtonDown="AccentColor_Click">
-                                    <Border.Style>
-                                        <Style TargetType="Border">
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding AccentColorIndex}" Value="3">
-                                                    <Setter Property="BorderBrush" Value="White"/>
-                                                    <Setter Property="BorderThickness" Value="2"/>
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </Border.Style>
-                                </Border>
-                                <Border Width="28" Height="28" CornerRadius="14" Background="#F59E0B"
-                                        Cursor="Hand" Margin="0,0,8,8" Tag="#F59E0B"
-                                        MouseLeftButtonDown="AccentColor_Click">
-                                    <Border.Style>
-                                        <Style TargetType="Border">
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding AccentColorIndex}" Value="4">
-                                                    <Setter Property="BorderBrush" Value="White"/>
-                                                    <Setter Property="BorderThickness" Value="2"/>
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </Border.Style>
-                                </Border>
-                                <Border Width="28" Height="28" CornerRadius="14" Background="#EF4444"
-                                        Cursor="Hand" Margin="0,0,8,8" Tag="#EF4444"
-                                        MouseLeftButtonDown="AccentColor_Click">
-                                    <Border.Style>
-                                        <Style TargetType="Border">
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding AccentColorIndex}" Value="5">
-                                                    <Setter Property="BorderBrush" Value="White"/>
-                                                    <Setter Property="BorderThickness" Value="2"/>
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </Border.Style>
-                                </Border>
-                                <Border Width="28" Height="28" CornerRadius="14" Background="#06B6D4"
-                                        Cursor="Hand" Margin="0,0,8,8" Tag="#06B6D4"
-                                        MouseLeftButtonDown="AccentColor_Click">
-                                    <Border.Style>
-                                        <Style TargetType="Border">
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding AccentColorIndex}" Value="6">
-                                                    <Setter Property="BorderBrush" Value="White"/>
-                                                    <Setter Property="BorderThickness" Value="2"/>
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </Border.Style>
-                                </Border>
-                                <Border Width="28" Height="28" CornerRadius="14" Background="#F472B6"
-                                        Cursor="Hand" Margin="0,0,8,8" Tag="#F472B6"
-                                        MouseLeftButtonDown="AccentColor_Click">
-                                    <Border.Style>
-                                        <Style TargetType="Border">
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding AccentColorIndex}" Value="7">
-                                                    <Setter Property="BorderBrush" Value="White"/>
-                                                    <Setter Property="BorderThickness" Value="2"/>
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </Border.Style>
-                                </Border>
-<Border Width="28" Height="28" CornerRadius="14" Background="#60CDFF"
-                                        Cursor="Hand" Margin="0,0,8,8" Tag="#60CDFF"
-                                        MouseLeftButtonDown="AccentColor_Click">
-                                    <Border.Style>
-                                        <Style TargetType="Border">
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding AccentColorIndex}" Value="8">
-                                                    <Setter Property="BorderBrush" Value="White"/>
-                                                    <Setter Property="BorderThickness" Value="2"/>
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </Border.Style>
-                                </Border>
-                            </WrapPanel>
-                            <!-- Background Settings -->
-                            <TextBlock Style="{StaticResource SectionHeaderText}" Text="{Binding languages.BackgroundSettingsHeader}"/>
-
-                            <!-- API Background Browser -->
-                            <Grid Margin="0,0,0,8">
-                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                <TextBlock Grid.Column="0" Text="{Binding languages.CustomBackgroundHeader}" Foreground="#99FFFFFF" FontSize="12" VerticalAlignment="Center"/>
-                                <Button Grid.Column="1" Content="&#xE72C;" Style="{StaticResource IconButton}" Width="36" Height="36"
-                                        Command="{Binding RefreshBackgroundsCommand}" ToolTip="Refresh"/>
-                            </Grid>
-
-                            <!-- Background thumbnails -->
-                            <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled"
-                                          Margin="0,0,0,16" Height="98">
-                                <ItemsControl ItemsSource="{Binding BackgroundItems}">
-                                    <ItemsControl.ItemsPanel>
-                                        <ItemsPanelTemplate>
-                                            <StackPanel Orientation="Horizontal"/>
-                                        </ItemsPanelTemplate>
-                                    </ItemsControl.ItemsPanel>
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate>
-                                            <Border Width="160" Height="90" CornerRadius="6" Cursor="Hand"
-                                                    Margin="0,0,8,0" BorderThickness="2"
-                                                    BorderBrush="#3DFFFFFF"
-                                                    MouseLeftButtonDown="BackgroundThumb_Click">
-                                                <Grid>
-                                                    <Image Source="{Binding ThumbnailUrl}" Stretch="UniformToFill"/>
-                                                    <Border Background="{StaticResource AppSurfaceBrush}" CornerRadius="4"
-                                                            HorizontalAlignment="Right" VerticalAlignment="Bottom"
-                                                            Padding="6,2" Margin="4"
-                                                            Visibility="{Binding VideoIndicatorVisible}">
-                                                        <TextBlock Text="Video" FontSize="10" Foreground="White"/>
-                                                    </Border>
+                                                    <TextBlock Grid.Column="1" Text="&#xE73E;" FontFamily="{StaticResource IconFont}" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center">
+                                                        <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding IsCurrent}" Value="True"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
+                                                    </TextBlock>
                                                 </Grid>
+                                            </DataTemplate>
+                                        </ListBox.ItemTemplate>
+                                    </ListBox>
+                                </Border>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </TabItem>
+
+                    <!-- Tab 2: Theme & Background Settings -->
+                    <TabItem>
+                        <TabItem.Template><ControlTemplate TargetType="TabItem"><ContentPresenter/></ControlTemplate></TabItem.Template>
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="28,22,28,28">
+                            <StackPanel MaxWidth="760" HorizontalAlignment="Left">
+                                <TextBlock Text="{Binding languages.ThemeSettingsTab}" Style="{StaticResource SubtitleText}" Margin="0,0,0,4"/>
+                                <TextBlock Text="自定义启动器强调色与游戏主视觉背景。" Style="{StaticResource CaptionText}" Foreground="{StaticResource TextFillTertiaryBrush}" Margin="0,0,0,18"/>
+
+                                <!-- Accent Color Card -->
+                                <Border Style="{StaticResource SettingsSectionCard}">
+                                    <StackPanel>
+                                        <TextBlock Style="{StaticResource SectionHeaderText}" Text="{Binding languages.ThemeColorHeader}" Margin="0,0,0,12"/>
+                                        <WrapPanel>
+                                            <Border Width="30" Height="30" CornerRadius="15" Background="#FF69B4" Cursor="Hand" Margin="0,0,10,4" Tag="#FF69B4" MouseLeftButtonDown="AccentColor_Click">
+                                                <Border.Style><Style TargetType="Border"><Style.Triggers><DataTrigger Binding="{Binding AccentColorIndex}" Value="0"><Setter Property="BorderBrush" Value="White"/><Setter Property="BorderThickness" Value="2.5"/></DataTrigger></Style.Triggers></Style></Border.Style>
                                             </Border>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                            </ScrollViewer>
+                                            <Border Width="30" Height="30" CornerRadius="15" Background="#4B7BEC" Cursor="Hand" Margin="0,0,10,4" Tag="#4B7BEC" MouseLeftButtonDown="AccentColor_Click">
+                                                <Border.Style><Style TargetType="Border"><Style.Triggers><DataTrigger Binding="{Binding AccentColorIndex}" Value="1"><Setter Property="BorderBrush" Value="White"/><Setter Property="BorderThickness" Value="2.5"/></DataTrigger></Style.Triggers></Style></Border.Style>
+                                            </Border>
+                                            <Border Width="30" Height="30" CornerRadius="15" Background="#A855F7" Cursor="Hand" Margin="0,0,10,4" Tag="#A855F7" MouseLeftButtonDown="AccentColor_Click">
+                                                <Border.Style><Style TargetType="Border"><Style.Triggers><DataTrigger Binding="{Binding AccentColorIndex}" Value="2"><Setter Property="BorderBrush" Value="White"/><Setter Property="BorderThickness" Value="2.5"/></DataTrigger></Style.Triggers></Style></Border.Style>
+                                            </Border>
+                                            <Border Width="30" Height="30" CornerRadius="15" Background="#22C55E" Cursor="Hand" Margin="0,0,10,4" Tag="#22C55E" MouseLeftButtonDown="AccentColor_Click">
+                                                <Border.Style><Style TargetType="Border"><Style.Triggers><DataTrigger Binding="{Binding AccentColorIndex}" Value="3"><Setter Property="BorderBrush" Value="White"/><Setter Property="BorderThickness" Value="2.5"/></DataTrigger></Style.Triggers></Style></Border.Style>
+                                            </Border>
+                                            <Border Width="30" Height="30" CornerRadius="15" Background="#F59E0B" Cursor="Hand" Margin="0,0,10,4" Tag="#F59E0B" MouseLeftButtonDown="AccentColor_Click">
+                                                <Border.Style><Style TargetType="Border"><Style.Triggers><DataTrigger Binding="{Binding AccentColorIndex}" Value="4"><Setter Property="BorderBrush" Value="White"/><Setter Property="BorderThickness" Value="2.5"/></DataTrigger></Style.Triggers></Style></Border.Style>
+                                            </Border>
+                                            <Border Width="30" Height="30" CornerRadius="15" Background="#EF4444" Cursor="Hand" Margin="0,0,10,4" Tag="#EF4444" MouseLeftButtonDown="AccentColor_Click">
+                                                <Border.Style><Style TargetType="Border"><Style.Triggers><DataTrigger Binding="{Binding AccentColorIndex}" Value="5"><Setter Property="BorderBrush" Value="White"/><Setter Property="BorderThickness" Value="2.5"/></DataTrigger></Style.Triggers></Style></Border.Style>
+                                            </Border>
+                                            <Border Width="30" Height="30" CornerRadius="15" Background="#06B6D4" Cursor="Hand" Margin="0,0,10,4" Tag="#06B6D4" MouseLeftButtonDown="AccentColor_Click">
+                                                <Border.Style><Style TargetType="Border"><Style.Triggers><DataTrigger Binding="{Binding AccentColorIndex}" Value="6"><Setter Property="BorderBrush" Value="White"/><Setter Property="BorderThickness" Value="2.5"/></DataTrigger></Style.Triggers></Style></Border.Style>
+                                            </Border>
+                                            <Border Width="30" Height="30" CornerRadius="15" Background="#F472B6" Cursor="Hand" Margin="0,0,10,4" Tag="#F472B6" MouseLeftButtonDown="AccentColor_Click">
+                                                <Border.Style><Style TargetType="Border"><Style.Triggers><DataTrigger Binding="{Binding AccentColorIndex}" Value="7"><Setter Property="BorderBrush" Value="White"/><Setter Property="BorderThickness" Value="2.5"/></DataTrigger></Style.Triggers></Style></Border.Style>
+                                            </Border>
+                                            <Border Width="30" Height="30" CornerRadius="15" Background="#60CDFF" Cursor="Hand" Margin="0,0,10,4" Tag="#60CDFF" MouseLeftButtonDown="AccentColor_Click">
+                                                <Border.Style><Style TargetType="Border"><Style.Triggers><DataTrigger Binding="{Binding AccentColorIndex}" Value="8"><Setter Property="BorderBrush" Value="White"/><Setter Property="BorderThickness" Value="2.5"/></DataTrigger></Style.Triggers></Style></Border.Style>
+                                            </Border>
+                                        </WrapPanel>
+                                    </StackPanel>
+                                </Border>
 
-                            <!-- Custom file selection -->
-                            <TextBlock Style="{StaticResource SectionHeaderText}" Text="{Binding languages.CustomBackgroundHeader}"/>
-                            <Grid Margin="0,0,0,20">
-                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                <TextBox Grid.Column="0" Style="{StaticResource InputTextBox}" Text="{Binding CustomBackgroundPath, UpdateSourceTrigger=PropertyChanged}" IsReadOnly="True"/>
-                                <Button Grid.Column="1" Content="{Binding languages.ChooseImageBtn}" Style="{StaticResource SecondaryButton}" Command="{Binding ChooseCustomBackgroundCommand}" Margin="8,0,0,0"/>
-                            </Grid>
-                            <Button Content="{Binding languages.SaveTodayBgBtn}" Style="{StaticResource SecondaryButton}" Command="{Binding SaveBackgroundCommand}" HorizontalAlignment="Left"/>
-                        </StackPanel>
-                    </ScrollViewer>
-                </TabItem>
+                                <!-- Background Browser Card -->
+                                <Border Style="{StaticResource SettingsSectionCard}">
+                                    <StackPanel>
+                                        <Grid Margin="0,0,0,10">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                            <StackPanel>
+                                                <TextBlock Style="{StaticResource SectionHeaderText}" Text="{Binding languages.BackgroundSettingsHeader}"/>
+                                                <TextBlock Text="点击官方主视觉缩略图可立即切换，或从本地选择图片/视频。" Foreground="{StaticResource TextFillTertiaryBrush}" FontSize="12" Margin="0,3,0,0"/>
+                                            </StackPanel>
+                                            <ui:Button Grid.Column="1" Content="&#xE72C;" Style="{StaticResource IconButton}" Width="34" Height="34"
+                                                       Command="{Binding RefreshBackgroundsCommand}" ToolTip="刷新官方背景" VerticalAlignment="Top"/>
+                                        </Grid>
 
-                <!-- Tab 4: Language Settings -->
-                <TabItem>
-                    <TabItem.Template><ControlTemplate TargetType="TabItem"><ContentPresenter/></ControlTemplate></TabItem.Template>
-                    <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="24,16,24,24"><StackPanel MaxWidth="600">
-                        <TextBlock Text="{Binding languages.LanguageSetTitle}" Style="{StaticResource SubtitleText}" Margin="0,0,0,20"/>
-                        <ComboBox Style="{StaticResource DarkComboBox}" ItemsSource="{Binding LangList}" DisplayMemberPath="LangName" SelectedValue="{Binding SwitchLang, Mode=OneWayToSource}" SelectedValuePath="LangFileName" SelectedIndex="{Binding LangIndex, Mode=OneWay}" Margin="0,0,0,20"/>
-                        <Button Content="{Binding languages.SaveAndRestartBtn}" Style="{StaticResource PrimaryButton}" Command="{Binding SaveLangCommand}" HorizontalAlignment="Left" Padding="24,0" Height="36"/>
-                        </StackPanel>
-                    </ScrollViewer>
-                </TabItem>
+                                        <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" Margin="0,4,0,16" Height="104">
+                                            <ItemsControl ItemsSource="{Binding BackgroundItems}">
+                                                <ItemsControl.ItemsPanel>
+                                                    <ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate>
+                                                </ItemsControl.ItemsPanel>
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <controls:RoundedClipBorder Width="168" Height="94" CornerRadius="8" Cursor="Hand"
+                                                                Margin="0,0,10,0" BorderThickness="1.5"
+                                                                BorderBrush="{DynamicResource PanelStrokeBrush}"
+                                                                MouseLeftButtonDown="BackgroundThumb_Click">
+                                                            <Grid>
+                                                                <ui:SymbolIcon Symbol="Image24" FontSize="26" Foreground="{StaticResource TextFillTertiaryBrush}" Opacity="0.5"/>
+                                                                <Image Source="{Binding ThumbnailUrl}" Stretch="UniformToFill"/>
+                                                                <Border Background="#B0181818" CornerRadius="4" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                                                                        Padding="6,2" Margin="6" Visibility="{Binding VideoIndicatorVisible}">
+                                                                    <TextBlock Text="Video" FontSize="10" Foreground="{DynamicResource TextFillBrush}"/>
+                                                                </Border>
+                                                            </Grid>
+                                                        </controls:RoundedClipBorder>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </ScrollViewer>
 
-                <!-- Tab 5: Function Settings -->
-                <TabItem>
-                    <TabItem.Template><ControlTemplate TargetType="TabItem"><ContentPresenter/></ControlTemplate></TabItem.Template>
-                    <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="24,16,24,24">
-                        <StackPanel MaxWidth="600">
-                            <TextBlock Style="{StaticResource SectionHeaderText}" Text="{Binding languages.NavBarFunctionsHeader}"/>
-                            <TextBlock Text="{Binding languages.NavBarFunctionsDesc}" Foreground="#99FFFFFF" FontSize="12" Margin="0,0,0,16"/>
-                            <CheckBox Content="{Binding languages.NavScreenshotsCkb}" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding NavScreenshots}" Margin="0,0,0,12"/>
-                            <CheckBox Content="{Binding languages.NavQQGroupCkb}" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding NavQQGroup}" Margin="0,0,0,12"/>
-                            <CheckBox Content="{Binding languages.NavAboutCkb}" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding NavAbout}" Margin="0,0,0,12"/>
-                        </StackPanel>
-                    </ScrollViewer>
-                </TabItem>
+                                        <Border Height="1" Background="{StaticResource ControlStrokeDividerBrush}" Margin="0,0,0,14"/>
+                                        <TextBlock Text="{Binding languages.CustomBackgroundHeader}" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource TextFillBrush}" Margin="0,0,0,8"/>
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBox Grid.Column="0" Style="{StaticResource InputTextBox}" Text="{Binding CustomBackgroundPath, UpdateSourceTrigger=PropertyChanged}" IsReadOnly="True"/>
+                                            <ui:Button Grid.Column="1" Content="{Binding languages.ChooseImageBtn}" Style="{StaticResource SecondaryButton}" Command="{Binding ChooseCustomBackgroundCommand}" Margin="8,0,0,0"/>
+                                            <ui:Button Grid.Column="2" Content="{Binding languages.SaveTodayBgBtn}" Style="{StaticResource PrimaryButton}" Command="{Binding SaveBackgroundCommand}" Margin="8,0,0,0"/>
+                                        </Grid>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </TabItem>
 
-                <!-- Tab 6: Program Settings -->
-                <TabItem>
-                    <TabItem.Template><ControlTemplate TargetType="TabItem"><ContentPresenter/></ControlTemplate></TabItem.Template>
-                    <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="24,16,24,24">
-                        <StackPanel MaxWidth="600">
-                            <TextBlock Style="{StaticResource SectionHeaderText}" Text="{Binding languages.ProgramSettingsHeader}"/>
-                            <CheckBox Content="{Binding languages.StartedCloseCkb}" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding IsRunThenClose}" Margin="0,0,0,12"/>
-                            <CheckBox Content="{Binding languages.NoCheckUpdateCkb}" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding IsCloseUpdate}" Margin="0,0,0,20"/>
-                            <TextBlock Style="{StaticResource SectionHeaderText}" Text="{Binding languages.QuickActionsHeader}"/>
-                            <WrapPanel>
-                                <Button Content="{Binding languages.CheckUpdateBtn}" Style="{StaticResource SecondaryButton}" Command="{Binding CheckUpdateCommand}" Margin="0,0,8,8"/>
-                                <Button Content="{Binding languages.OpenProgameFolderBtn}" Style="{StaticResource SecondaryButton}" Command="{Binding OpenApplicationFolderCommand}" Margin="0,0,8,8"/>
-                                <Button Content="{Binding languages.RecoverDefaultSizeBtn}" Style="{StaticResource SecondaryButton}" Command="{Binding RecoverDefaultSizeCommand}" Margin="0,0,8,8"/>
-                            </WrapPanel>
-                        </StackPanel>
-                    </ScrollViewer>
-                </TabItem>
-            </TabControl>
-        </Grid>
+                    <!-- Tab 3: Language Settings -->
+                    <TabItem>
+                        <TabItem.Template><ControlTemplate TargetType="TabItem"><ContentPresenter/></ControlTemplate></TabItem.Template>
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="28,22,28,28">
+                            <StackPanel MaxWidth="680" HorizontalAlignment="Left">
+                                <TextBlock Text="{Binding languages.LanguageSetTitle}" Style="{StaticResource SubtitleText}" Margin="0,0,0,4"/>
+                                <TextBlock Text="选择启动器界面显示语言，保存后会立即刷新当前界面。" Style="{StaticResource CaptionText}" Foreground="{StaticResource TextFillTertiaryBrush}" Margin="0,0,0,18"/>
+                                <Border Style="{StaticResource SettingsSectionCard}">
+                                    <StackPanel>
+                                        <TextBlock Text="界面语言" Style="{StaticResource SectionHeaderText}" Margin="0,0,0,10"/>
+                                        <StackPanel Orientation="Horizontal">
+                                            <ComboBox Style="{StaticResource DarkComboBox}" ItemsSource="{Binding LangList}" DisplayMemberPath="LangName"
+                                                      SelectedValue="{Binding SwitchLang, Mode=OneWayToSource}" SelectedValuePath="LangFileName"
+                                                      SelectedIndex="{Binding LangIndex, Mode=OneWay}" MinWidth="260" Margin="0,0,12,0"/>
+                                            <ui:Button Content="{Binding languages.SaveAndRestartBtn}" Style="{StaticResource PrimaryButton}" Command="{Binding SaveLangCommand}" Padding="20,0" Height="34"/>
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </TabItem>
+
+                    <!-- Tab 4: Function / Navigation Settings -->
+                    <TabItem>
+                        <TabItem.Template><ControlTemplate TargetType="TabItem"><ContentPresenter/></ControlTemplate></TabItem.Template>
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="28,22,28,28">
+                            <StackPanel MaxWidth="680" HorizontalAlignment="Left">
+                                <TextBlock Text="{Binding languages.NavBarFunctionsHeader}" Style="{StaticResource SubtitleText}" Margin="0,0,0,4"/>
+                                <TextBlock Text="{Binding languages.NavBarFunctionsDesc}" Style="{StaticResource CaptionText}" Foreground="{StaticResource TextFillTertiaryBrush}" Margin="0,0,0,18"/>
+                                <Border Style="{StaticResource SettingsSectionCard}">
+                                    <StackPanel>
+                                        <ui:ToggleSwitch Content="{Binding languages.NavScreenshotsCkb}" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding NavScreenshots}" Margin="0,4,0,10"/>
+                                        <Border Height="1" Background="{StaticResource ControlStrokeDividerBrush}" Margin="0,2,0,10"/>
+                                        <ui:ToggleSwitch Content="{Binding languages.NavQQGroupCkb}" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding NavQQGroup}" Margin="0,0,0,10"/>
+                                        <Border Height="1" Background="{StaticResource ControlStrokeDividerBrush}" Margin="0,2,0,10"/>
+                                        <ui:ToggleSwitch Content="{Binding languages.NavAboutCkb}" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding NavAbout}" Margin="0,0,0,4"/>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </TabItem>
+
+                    <!-- Tab 5: Program Settings -->
+                    <TabItem>
+                        <TabItem.Template><ControlTemplate TargetType="TabItem"><ContentPresenter/></ControlTemplate></TabItem.Template>
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="28,22,28,28">
+                            <StackPanel MaxWidth="680" HorizontalAlignment="Left">
+                                <TextBlock Text="{Binding languages.ProgramSettingsHeader}" Style="{StaticResource SubtitleText}" Margin="0,0,0,4"/>
+                                <TextBlock Text="配置启动器窗口行为、自动检查更新及常用维护操作。" Style="{StaticResource CaptionText}" Foreground="{StaticResource TextFillTertiaryBrush}" Margin="0,0,0,18"/>
+                                <Border Style="{StaticResource SettingsSectionCard}">
+                                    <StackPanel>
+                                        <TextBlock Text="常规行为" Style="{StaticResource SectionHeaderText}" Margin="0,0,0,12"/>
+                                        <ui:ToggleSwitch Content="{Binding languages.StartedCloseCkb}" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding IsRunThenClose}" Margin="0,0,0,10"/>
+                                        <Border Height="1" Background="{StaticResource ControlStrokeDividerBrush}" Margin="0,2,0,10"/>
+                                        <ui:ToggleSwitch Content="{Binding languages.NoCheckUpdateCkb}" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding IsCloseUpdate}"/>
+                                    </StackPanel>
+                                </Border>
+                                <Border Style="{StaticResource SettingsSectionCard}">
+                                    <StackPanel>
+                                        <TextBlock Style="{StaticResource SectionHeaderText}" Text="{Binding languages.QuickActionsHeader}" Margin="0,0,0,12"/>
+                                        <WrapPanel>
+                                            <ui:Button Content="{Binding languages.CheckUpdateBtn}" Style="{StaticResource SecondaryButton}" Command="{Binding CheckUpdateCommand}" Margin="0,0,10,8"/>
+                                            <ui:Button Content="{Binding languages.OpenProgameFolderBtn}" Style="{StaticResource SecondaryButton}" Command="{Binding OpenApplicationFolderCommand}" Margin="0,0,10,8"/>
+                                            <ui:Button Content="{Binding languages.RecoverDefaultSizeBtn}" Style="{StaticResource SecondaryButton}" Command="{Binding RecoverDefaultSizeCommand}" Margin="0,0,10,8"/>
+                                        </WrapPanel>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </TabItem>
+                </TabControl>
+            </Grid>
         </Grid>
     </Grid>
 </UserControl>

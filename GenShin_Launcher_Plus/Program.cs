@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Linq;
 using GenShin_Launcher_Plus.Helper;
 using GenShin_Launcher_Plus.Models;
@@ -18,6 +18,42 @@ internal static class Program
         Core.TestBuildSettings.Initialize();
         if (Core.TestBuildSettings.Enabled && args.Length == 1 && args[0] == "--test-build-diagnostics")
             return Core.TestBuildSettings.VerifyPackageAsync().GetAwaiter().GetResult();
+        if (args.Length > 0 && args[0] == "--migrate-sophon-cache")
+        {
+            if (args.Length != 2) return 2;
+            try
+            {
+                using var timeout = new System.Threading.CancellationTokenSource(TimeSpan.FromMinutes(10));
+                var count = SophonCacheMigration.RunAsync(args[1], timeout.Token).GetAwaiter().GetResult();
+                Console.WriteLine($"已校验 {count} 个独立差分缓存。");
+                return 0;
+            }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine(ex.Message);
+                return 1;
+            }
+        }
+        // The update and uninstall agents run before WPF exists: they must be able to
+        // finish their work even though the launcher window is gone.
+        if (args.Length > 0 && args[0] == Service.Update.UpdateAgentOptions.SwitchName)
+        {
+            try { return Service.Update.UpdateAgent.RunAsync(args).GetAwaiter().GetResult(); }
+            catch (Exception ex)
+            {
+                Logger.Error($"Update agent ended: {ex.GetType().Name}: {ex.Message}", "Update");
+                return Service.Update.UpdateAgent.Failed;
+            }
+        }
+        if (args.Length > 0 && args[0] == Service.Update.UninstallAgentOptions.SwitchName)
+        {
+            try { return Service.Update.UninstallAgent.RunAsync(args).GetAwaiter().GetResult(); }
+            catch (Exception ex)
+            {
+                Logger.Error($"Uninstall agent ended: {ex.GetType().Name}: {ex.Message}", "Install");
+                return Service.Update.UpdateAgent.Failed;
+            }
+        }
         using var dataAccess = Service.Shell.UserDataMigrationService.PrepareProcessDataAccess();
         // Handle the worker before constructing WPF or reading/migrating launcher settings.
         if (args.Length > 0 && args[0] == "--track-playtime")
@@ -41,26 +77,6 @@ internal static class Program
             {
                 Logger.Warn($"Install worker ended: {ex.GetType().Name}: {ex.Message}", "Install");
                 return 1;
-            }
-        }
-        // The update and uninstall agents run before WPF exists: they must be able to
-        // finish their work even though the launcher window is gone.
-        if (args.Length > 0 && args[0] == Service.Update.UpdateAgentOptions.SwitchName)
-        {
-            try { return Service.Update.UpdateAgent.RunAsync(args).GetAwaiter().GetResult(); }
-            catch (Exception ex)
-            {
-                Logger.Error($"Update agent ended: {ex.GetType().Name}: {ex.Message}", "Update");
-                return Service.Update.UpdateAgent.Failed;
-            }
-        }
-        if (args.Length > 0 && args[0] == Service.Update.UninstallAgentOptions.SwitchName)
-        {
-            try { return Service.Update.UninstallAgent.RunAsync(args).GetAwaiter().GetResult(); }
-            catch (Exception ex)
-            {
-                Logger.Error($"Uninstall agent ended: {ex.GetType().Name}: {ex.Message}", "Install");
-                return Service.Update.UpdateAgent.Failed;
             }
         }
         // A protocol link handed to a second launch belongs to the instance that is

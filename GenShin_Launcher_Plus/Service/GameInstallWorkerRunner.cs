@@ -24,6 +24,7 @@ internal static class GameInstallWorkerRunner
             return 2;
 
         if (!IsAlive(parentPid)) return 3;
+        Runtime.ResourceWork.AttachWorker(parentPid);
         var pipeName = args[2];
         var gameBiz = args[3];
         var installPath = args[4];

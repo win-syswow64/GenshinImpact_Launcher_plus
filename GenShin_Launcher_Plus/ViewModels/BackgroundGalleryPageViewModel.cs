@@ -239,7 +239,7 @@ public sealed class BackgroundGalleryPageViewModel : ObservableObject
 
     public void ClearBackground()
     {
-        _presenter.ApplyResource("pack://application:,,,/Images/MainBackground.jpg");
+        _presenter.ApplyResource("pack://application:,,,/Images/FluentHero.jpg");
         StatusText = "已恢复默认背景。";
         RefreshPlaybackState();
     }

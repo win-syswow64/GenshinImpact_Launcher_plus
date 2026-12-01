@@ -97,9 +97,11 @@ public sealed class GameLaunchService
             .Append("-screen-height", _session.Data.GetLaunchHeight(biz.Value))
             .Append("-screen-width", _session.Data.GetLaunchWidth(biz.Value));
 
-        if (_session.Data.GetEnableDX12(biz.Value) && dxConfig is not null)
+        if (dxConfig?.SupportsDX12 == true)
         {
-            var dxArgs = GetSafeDX12Arguments(dxConfig);
+            bool useDX12 = _session.Data.GetDX12Preference(biz.Value) ?? dxConfig.UseDX12ByDefault;
+            var dxArgs = useDX12 ? GetSafeDX12Arguments(dxConfig) : dxConfig.DX11CmdArgs?.Trim() ?? "";
+            if (!CommandLineSafety.IsSafeArgumentList(dxArgs)) dxArgs = "";
             if (!string.IsNullOrWhiteSpace(dxArgs)) builder.AppendRaw(dxArgs);
         }
         var ticketArguments = string.IsNullOrWhiteSpace(loginAuthTicket) ? "" :
@@ -144,15 +146,13 @@ public sealed class GameLaunchService
             if (launcher == null)
                 return GameLaunchResult.Failure(GameLaunchStatus.Failed, "系统未能创建游戏进程。");
 
-            if (Application.Current?.MainWindow is Window window)
-                window.WindowState = WindowState.Minimized;
-
             Process? gameProcess = request.Mode == GameLaunchMode.Direct
                 ? launcher
                 : await WaitForGameProcessAsync(request.GameBiz, request.InstallPath, TimeSpan.FromSeconds(30), ct).ConfigureAwait(false);
+            Runtime.RunningGameInfo? tracked = null;
             if (gameProcess != null)
             {
-                try { _runningGames?.Track(request.GameBiz, gameProcess); }
+                try { tracked = _runningGames?.Track(request.GameBiz, gameProcess); }
                 catch (Exception ex) { Logger.Warn($"Unable to register running game: {ex.GetType().Name}", "Launch"); }
                 try { Library.PlayTimeService.StartTracker(request.GameBiz, gameProcess); }
                 catch (Exception ex) { Logger.Warn($"Unable to start playtime tracker: {ex.GetType().Name}", "Launch"); }
@@ -163,6 +163,7 @@ public sealed class GameLaunchService
                     GameLaunchStatus.Failed,
                     "启动工具未在限定时间内创建对应的真实游戏进程。");
 
+            await SetLauncherWindowStateAsync(WindowState.Minimized).ConfigureAwait(false);
             if (_session.Data.IsRunThenClose)
             {
                 var launcherId = launcher.Id;
@@ -174,8 +175,8 @@ public sealed class GameLaunchService
             if (gameProcess != null)
             {
                 await gameProcess.WaitForExitAsync(ct).ConfigureAwait(false);
-                if (Application.Current?.MainWindow is Window mainWindow && !mainWindow.Dispatcher.HasShutdownStarted)
-                    await mainWindow.Dispatcher.InvokeAsync(() => mainWindow.WindowState = WindowState.Normal);
+                if (tracked != null) _runningGames?.Registry.Remove(tracked.IdentityKey);
+                await SetLauncherWindowStateAsync(WindowState.Normal).ConfigureAwait(false);
                 var id = gameProcess.Id;
                 if (!ReferenceEquals(gameProcess, launcher)) gameProcess.Dispose();
                 return GameLaunchResult.Started(launcherProcessId: null, gameProcessId: id);
@@ -203,6 +204,15 @@ public sealed class GameLaunchService
         {
             try { launcher?.Dispose(); } catch { }
         }
+    }
+
+    private static async Task SetLauncherWindowStateAsync(WindowState state)
+    {
+        if (Application.Current is not { } app || app.Dispatcher.HasShutdownStarted) return;
+        await app.Dispatcher.InvokeAsync(() =>
+        {
+            if (app.MainWindow is Window window) window.WindowState = state;
+        });
     }
 
     public static Process? FindRunningProcess(GameBiz biz, string? installPath)
@@ -234,10 +244,8 @@ public sealed class GameLaunchService
 
     public static string GetSafeDX12Arguments(GameDXConfig config)
     {
-        var value = (config.CmdArgs ??
-                     (config.ForceEnable || config.EnableDXSwitch || config.UseDX12ByDefault
-                         ? "-use-d3d12"
-                         : "")).Trim();
+        if (!config.SupportsDX12) return "";
+        var value = string.IsNullOrWhiteSpace(config.CmdArgs) ? "-use-d3d12" : config.CmdArgs.Trim();
         if (value.Length == 0) return "";
         return CommandLineSafety.IsSafeArgumentList(value) ? value : "";
     }

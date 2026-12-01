@@ -37,7 +37,7 @@ namespace GenShin_Launcher_Plus.Service
         private static readonly SemaphoreSlim VideoConversionSemaphore = new(1, 1);
 
         /// <summary>
-        /// In-memory cache for API background responses, keyed by game type (e.g. "genshin").
+        /// In-memory cache for API background responses, keyed by the regional artwork game id.
         /// Avoids redundant API calls when switching between servers of the same game.
         /// </summary>
         private static readonly ConcurrentDictionary<string, (List<HoYoGameBackground> Backgrounds, DateTime Expiry)> _apiCache = new();
@@ -50,225 +50,159 @@ namespace GenShin_Launcher_Plus.Service
 
         private static string CacheFolder => Path.Combine(AppContext.BaseDirectory, "Config", "Backgrounds");
         private const string VideoCacheFolderName = "VideoCache";
+        private const string VideoConversionProfile = "h264-aac-v1";
         private static readonly TimeSpan VideoConvertTimeout = TimeSpan.FromMinutes(10);
 
-        // ---- Server-aware API parameter mapping (from Starward) ----
-
-        /// <summary>
-        /// Get the correct HoYoPlay API game ID.
-        /// Our GameBiz format: genshin_cn, starrail_global, zzz_bilibili, honkai3_cn
-        /// HoYoPlay biz format: hk4e_cn, hkrpg_global, nap_bilibili, bh3_cn
-        /// Source: Starward.Core HoYoPlay/GameId.cs
-        /// </summary>
-        private static string? GetApiGameId(string gameBiz)
+        private sealed record ArtworkApiContext(string GameBiz, string BaseUrl, string LauncherId, string GameId)
         {
-            return HoYoPlayGameMap.GetApiGameId(gameBiz);
+            public string BasicInfoUrl => $"{BaseUrl}getAllGameBasicInfo?launcher_id={LauncherId}&language=zh-cn&game_id={GameId}";
+            public string GamesUrl => $"{BaseUrl}getGames?launcher_id={LauncherId}&language=zh-cn";
         }
 
-        /// <summary>
-        /// Get the launcher ID for a GameBiz.
-        /// Source: Starward.Core HoYoPlay/LauncherId.cs
-        /// </summary>
-        private static string? GetLauncherId(string gameBiz)
+        private static ArtworkApiContext? GetArtworkApiContext(string gameBiz, bool isChina)
         {
-            return HoYoPlayGameMap.GetLauncherId(gameBiz);
+            var artworkBiz = HoYoPlayGameMap.GetRegionalArtworkGameBiz(gameBiz, isChina);
+            var launcherId = HoYoPlayGameMap.GetLauncherId(artworkBiz);
+            var gameId = HoYoPlayGameMap.GetApiGameId(artworkBiz);
+            return launcherId == null || gameId == null ? null :
+                new(artworkBiz, HoYoPlayGameMap.GetRegionalArtworkApiBaseUrl(isChina), launcherId, gameId);
         }
 
-        /// <summary>
-        /// Resolve an artwork endpoint and the matching launcher/game ids.
-        /// The host and ids form one regional set and must never be mixed.
-        /// </summary>
-        private static async ValueTask<(string GameBiz, string BaseUrl)> GetArtworkApiContextAsync(
-            string gameBiz,
-            System.Threading.CancellationToken cancellationToken)
+        public static async ValueTask<string?> BuildApiUrlAsync(string gameBiz, CancellationToken cancellationToken = default)
         {
             var region = await ApiRegionService.GetCurrentRegionAsync(cancellationToken).ConfigureAwait(false);
-            return (
-                HoYoPlayGameMap.GetRegionalArtworkGameBiz(gameBiz, region.IsChina),
-                HoYoPlayGameMap.GetRegionalArtworkApiBaseUrl(region.IsChina));
+            return GetArtworkApiContext(gameBiz, region.IsChina)?.BasicInfoUrl;
         }
 
-        /// <summary>
-        /// Build the full API URL for getAllGameBasicInfo.
-        /// </summary>
-        public static async ValueTask<string?> BuildApiUrlAsync(string gameBiz, System.Threading.CancellationToken cancellationToken = default)
+        public static async ValueTask<string?> BuildGamesApiUrlAsync(string gameBiz, CancellationToken cancellationToken = default)
         {
-            var context = await GetArtworkApiContextAsync(gameBiz, cancellationToken).ConfigureAwait(false);
-            var launcherId = GetLauncherId(context.GameBiz);
-            var gameId = GetApiGameId(context.GameBiz);
-            if (launcherId == null || gameId == null) return null;
-            return $"{context.BaseUrl}getAllGameBasicInfo?launcher_id={launcherId}&language=zh-cn&game_id={gameId}";
+            var region = await ApiRegionService.GetCurrentRegionAsync(cancellationToken).ConfigureAwait(false);
+            return GetArtworkApiContext(gameBiz, region.IsChina)?.GamesUrl;
         }
 
-        /// <summary>
-        /// Build the getGames API URL for fetching poster/display backgrounds.
-        /// </summary>
-        public static async ValueTask<string?> BuildGamesApiUrlAsync(string gameBiz, System.Threading.CancellationToken cancellationToken = default)
-        {
-            var context = await GetArtworkApiContextAsync(gameBiz, cancellationToken).ConfigureAwait(false);
-            var launcherId = GetLauncherId(context.GameBiz);
-            if (launcherId == null) return null;
-            return $"{context.BaseUrl}getGames?launcher_id={launcherId}&language=zh-cn";
-        }
-
-        /// <summary>
-        /// Fetch all available backgrounds for a game from the API.
-        /// </summary>
         public static async Task<List<HoYoGameBackground>> FetchBackgroundsAsync(
-            GameProfile profile,
-            string gameBiz,
-            System.Threading.CancellationToken cancellationToken = default)
+            GameProfile profile, string gameBiz, CancellationToken cancellationToken = default)
         {
             var region = await ApiRegionService.GetCurrentRegionAsync(cancellationToken).ConfigureAwait(false);
-            string artworkGameBiz = HoYoPlayGameMap.GetRegionalArtworkGameBiz(gameBiz, region.IsChina);
-            string cacheKey = $"{profile.Id}:{(region.IsChina ? "cn" : "global")}";
-            if (_apiCache.TryGetValue(cacheKey, out var cached) && cached.Expiry > DateTime.UtcNow)
-            {
-                Logger.Debug($"Background API cache hit for {cacheKey} (from {gameBiz})", "Background");
-                return cached.Backgrounds;
-            }
+            return await FetchBackgroundsAsync(profile, gameBiz, region, cancellationToken).ConfigureAwait(false);
+        }
 
-            using var cts = System.Threading.CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            cts.CancelAfter(TimeSpan.FromSeconds(12));
-            var (_, backgrounds) = await FetchBackgroundsFromBizAsync(
-                profile,
-                artworkGameBiz,
-                cts.Token,
-                cancellationToken).ConfigureAwait(false);
+        internal static async Task<List<HoYoGameBackground>> FetchBackgroundsAsync(GameProfile profile, string gameBiz,
+            ApiRegion region, CancellationToken cancellationToken, Func<string, CancellationToken, Task<string>>? request = null)
+        {
             cancellationToken.ThrowIfCancellationRequested();
-            if (backgrounds.Count > 0)
+            request ??= GetStringWithUserAgentAsync;
+            var primary = GetArtworkApiContext(gameBiz, region.IsChina);
+            if (primary == null) return [];
+            var selected = await FetchAsync(primary).ConfigureAwait(false);
+            if (selected.Count > 0) return selected;
+
+            var backup = GetArtworkApiContext(gameBiz, !region.IsChina);
+            if (backup == null) return [];
+            cancellationToken.ThrowIfCancellationRequested();
+            selected = await FetchAsync(backup).ConfigureAwait(false);
+            if (selected.Count > 0)
             {
-                _apiCache[cacheKey] = (backgrounds, DateTime.UtcNow.Add(ApiCacheDuration));
-                Logger.Debug($"Using background API {artworkGameBiz}; cached {backgrounds.Count} backgrounds for {cacheKey}", "Background");
+                _apiCache[primary.GameBiz] = (selected, DateTime.UtcNow.AddSeconds(45));
+                Logger.Info($"Using alternate background API {backup.GameBiz} for {gameBiz}", "Background");
+            }
+            return selected;
+
+            async Task<List<HoYoGameBackground>> FetchAsync(ArtworkApiContext context)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (_apiCache.TryGetValue(context.GameBiz, out var cached) && cached.Expiry > DateTime.UtcNow)
+                    return cached.Backgrounds;
+
+                var backgroundsRequest = GetArtworkJsonAsync(context.BasicInfoUrl, request, cancellationToken);
+                var posterRequest = GetArtworkJsonAsync(context.GamesUrl, request, cancellationToken);
+                await Task.WhenAll(backgroundsRequest, posterRequest).ConfigureAwait(false);
+                cancellationToken.ThrowIfCancellationRequested();
+                var backgrounds = ReadBackgrounds(await backgroundsRequest.ConfigureAwait(false), context.GameId);
+                var posterUrl = ReadPoster(await posterRequest.ConfigureAwait(false), context.GameId);
+                if (posterUrl != null)
+                {
+                    backgrounds.Add(new HoYoGameBackground
+                    {
+                        Id = $"poster_{profile.Id}",
+                        Background = new HoYoImage { Url = posterUrl },
+                        Type = "BACKGROUND_TYPE_UNSPECIFIED",
+                    });
+                }
+                if (backgrounds.Count > 0)
+                {
+                    _apiCache[context.GameBiz] = (backgrounds, DateTime.UtcNow.Add(ApiCacheDuration));
+                    Logger.Debug($"Loaded {backgrounds.Count} backgrounds from {context.GameBiz}", "Background");
+                }
                 return backgrounds;
             }
-
-            Logger.Warn($"No backgrounds found for {gameBiz}", "Background");
-            return new List<HoYoGameBackground>();
         }
 
-        private static async Task<(string Biz, List<HoYoGameBackground> Backgrounds)> FetchBackgroundsFromBizAsync(
-            GameProfile profile,
-            string gameBiz,
-            System.Threading.CancellationToken ct,
-            System.Threading.CancellationToken callerCancellationToken)
+        private static async Task<JsonElement> GetArtworkJsonAsync(string url,
+            Func<string, CancellationToken, Task<string>> request, CancellationToken cancellationToken)
         {
-            var result = new List<HoYoGameBackground>();
-            var apiGameId = GetApiGameId(gameBiz);
-            if (apiGameId == null)
-            {
-                Logger.Warn($"Unknown game biz: {gameBiz}", "Background");
-                return (gameBiz, result);
-            }
-
             try
             {
-                string? url = await BuildApiUrlAsync(gameBiz, ct).ConfigureAwait(false);
-                if (url == null) return (gameBiz, result);
-
-                Logger.Debug($"Fetching backgrounds: {url}", "Background");
-                var response = await GetStringWithUserAgentAsync(url, ct);
-                using var doc = JsonDocument.Parse(response);
-                var root = doc.RootElement;
-
-                if (root.TryGetProperty("data", out var data) &&
-                    data.TryGetProperty("game_info_list", out var list))
-                {
-                    for (int i = 0; i < list.GetArrayLength(); i++)
-                    {
-                        var item = list[i];
-                        if (item.TryGetProperty("game", out var game) &&
-                            game.TryGetProperty("id", out var id) &&
-                            id.GetString() == apiGameId &&
-                            item.TryGetProperty("backgrounds", out var bgs))
-                        {
-                            for (int j = 0; j < bgs.GetArrayLength(); j++)
-                            {
-                                try
-                                {
-                                    var bg = JsonSerializer.Deserialize<HoYoGameBackground>(
-                                        bgs[j].GetRawText());
-                                    if (bg?.Background?.Url != null)
-                                    {
-                                        Logger.Debug($"Background[{j}]: id={bg.Id} type={bg.Type} bg={bg.Background?.Url}", "Background");
-                                        result.Add(bg);
-                                    }
-                                }
-                                catch (Exception ex)
-                                {
-                                    Logger.Warn($"Parse background[{j}] failed: {ex.Message}", "Background");
-                                }
-                            }
-                            break;
-                        }
-                    }
-                }
-
-                // Also get poster from getGames API
-                try
-                {
-                    string? infoUrl = await BuildGamesApiUrlAsync(gameBiz, ct).ConfigureAwait(false);
-                    if (infoUrl != null)
-                    {
-                        var infoResponse = await GetStringWithUserAgentAsync(infoUrl, ct);
-                        using var infoDoc = JsonDocument.Parse(infoResponse);
-                        var infoRoot = infoDoc.RootElement;
-                        if (infoRoot.TryGetProperty("data", out var infoData) &&
-                            infoData.TryGetProperty("games", out var games))
-                        {
-                            for (int i = 0; i < games.GetArrayLength(); i++)
-                            {
-                                var g = games[i];
-                                if (g.TryGetProperty("id", out var gid) && gid.GetString() == apiGameId)
-                                {
-                                    if (g.TryGetProperty("display", out var display) &&
-                                        display.TryGetProperty("background", out var posterBg) &&
-                                        posterBg.TryGetProperty("url", out var posterUrl))
-                                    {
-                                        var urlStr = posterUrl.GetString();
-                                        if (!string.IsNullOrEmpty(urlStr))
-                                        {
-                                            Logger.Debug($"Poster: {urlStr}", "Background");
-                                            result.Add(new HoYoGameBackground
-                                            {
-                                                Id = $"poster_{profile.Id}",
-                                                Background = new HoYoImage { Url = urlStr },
-                                                Type = "BACKGROUND_TYPE_UNSPECIFIED",
-                                            });
-                                        }
-                                    }
-                                    break;
-                                }
-                            }
-                        }
-                    }
-                }
-                catch (OperationCanceledException) when (callerCancellationToken.IsCancellationRequested)
-                {
-                    throw;
-                }
-                catch (Exception ex)
-                {
-                    Logger.Warn($"Failed to fetch poster: {ex.Message}", "Background");
-                }
-
-                if (result.Count == 0)
-                {
-                    Logger.Warn($"No backgrounds found for {gameBiz}", "Background");
-                }
+                var response = await request(url, cancellationToken).ConfigureAwait(false);
+                using var document = JsonDocument.Parse(response);
+                var root = document.RootElement;
+                if (root.ValueKind == JsonValueKind.Object &&
+                    root.TryGetProperty("retcode", out var code) && code.ValueKind == JsonValueKind.Number && code.GetInt32() == 0 &&
+                    root.TryGetProperty("data", out var data) && data.ValueKind == JsonValueKind.Object)
+                    return data.Clone();
             }
-            catch (OperationCanceledException) when (callerCancellationToken.IsCancellationRequested)
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+            catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or JsonException or FormatException)
             {
-                throw;
+                Logger.Debug($"Background request failed for {new Uri(url).Host}: {ex.Message}", "Background");
             }
-            catch (OperationCanceledException) { }
-            catch (Exception ex)
-            {
-                Logger.Warn($"Failed to fetch backgrounds: {ex.Message}", "Background");
-            }
-
-            return (gameBiz, result);
+            return default;
         }
+
+        private static List<HoYoGameBackground> ReadBackgrounds(JsonElement data, string gameId)
+        {
+            var result = new List<HoYoGameBackground>();
+            if (data.ValueKind != JsonValueKind.Object ||
+                !data.TryGetProperty("game_info_list", out var games) || games.ValueKind != JsonValueKind.Array)
+                return result;
+
+            foreach (var item in games.EnumerateArray())
+            {
+                if (item.ValueKind != JsonValueKind.Object || !item.TryGetProperty("game", out var game) ||
+                    !HasGameId(game, gameId) || !item.TryGetProperty("backgrounds", out var backgrounds) ||
+                    backgrounds.ValueKind != JsonValueKind.Array) continue;
+                foreach (var background in backgrounds.EnumerateArray())
+                {
+                    try
+                    {
+                        var parsed = background.Deserialize<HoYoGameBackground>();
+                        if (!string.IsNullOrWhiteSpace(parsed?.Background?.Url)) result.Add(parsed);
+                    }
+                    catch (JsonException ex) { Logger.Debug($"Invalid background item: {ex.Message}", "Background"); }
+                }
+                break;
+            }
+            return result;
+        }
+
+        private static string? ReadPoster(JsonElement data, string gameId)
+        {
+            if (data.ValueKind != JsonValueKind.Object ||
+                !data.TryGetProperty("games", out var games) || games.ValueKind != JsonValueKind.Array) return null;
+            foreach (var item in games.EnumerateArray())
+            {
+                if (HasGameId(item, gameId) &&
+                    item.TryGetProperty("display", out var display) && display.ValueKind == JsonValueKind.Object &&
+                    display.TryGetProperty("background", out var poster) && poster.ValueKind == JsonValueKind.Object &&
+                    poster.TryGetProperty("url", out var url) && url.ValueKind == JsonValueKind.String &&
+                    !string.IsNullOrWhiteSpace(url.GetString())) return url.GetString();
+            }
+            return null;
+        }
+
+        private static bool HasGameId(JsonElement item, string id)
+            => item.ValueKind == JsonValueKind.Object && item.TryGetProperty("id", out var value) &&
+                value.ValueKind == JsonValueKind.String && value.ValueEquals(id);
 
         private static async Task<string> GetStringWithUserAgentAsync(string url, System.Threading.CancellationToken ct)
         {
@@ -413,7 +347,22 @@ namespace GenShin_Launcher_Plus.Service
                 DeleteFileQuietly(metaPath);
 
                 Logger.Debug("Converting background video to MP4: " + sourcePath, "BG");
-                bool converted = await TryConvertVideoToMp4Async(sourcePath, mp4Path, cancellationToken).ConfigureAwait(false);
+                bool converted;
+                while (true)
+                {
+                    await Runtime.ResourceWork.WaitAsync(cancellationToken).ConfigureAwait(false);
+                    using var attempt = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, Runtime.ResourceWork.PauseToken);
+                    try
+                    {
+                        attempt.Token.ThrowIfCancellationRequested();
+                        converted = await TryConvertVideoToMp4Async(sourcePath, mp4Path, attempt.Token).ConfigureAwait(false);
+                        break;
+                    }
+                    catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested && attempt.IsCancellationRequested)
+                    {
+                        // Native converters cannot checkpoint their output; retry after gameplay.
+                    }
+                }
                 if (!converted)
                 {
                     Logger.Warn("MP4 conversion failed, using original video: " + sourcePath, "BG");
@@ -520,11 +469,16 @@ namespace GenShin_Launcher_Plus.Service
                 process.StartInfo.ArgumentList.Add("error");
                 process.StartInfo.ArgumentList.Add("-i");
                 process.StartInfo.ArgumentList.Add(sourcePath);
-                process.StartInfo.ArgumentList.Add("-an");
+                process.StartInfo.ArgumentList.Add("-c:a");
+                process.StartInfo.ArgumentList.Add("aac");
+                process.StartInfo.ArgumentList.Add("-b:a");
+                process.StartInfo.ArgumentList.Add("128k");
                 process.StartInfo.ArgumentList.Add("-c:v");
                 process.StartInfo.ArgumentList.Add("libx264");
                 process.StartInfo.ArgumentList.Add("-preset");
                 process.StartInfo.ArgumentList.Add("veryfast");
+                process.StartInfo.ArgumentList.Add("-threads");
+                process.StartInfo.ArgumentList.Add("2");
                 process.StartInfo.ArgumentList.Add("-crf");
                 process.StartInfo.ArgumentList.Add("23");
                 process.StartInfo.ArgumentList.Add("-pix_fmt");
@@ -535,6 +489,8 @@ namespace GenShin_Launcher_Plus.Service
 
                 if (!process.Start())
                     return false;
+                try { process.PriorityClass = ProcessPriorityClass.BelowNormal; }
+                catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { }
 
                 var stdOutTask = process.StandardOutput.ReadToEndAsync();
                 var stdErrTask = process.StandardError.ReadToEndAsync();
@@ -587,8 +543,8 @@ namespace GenShin_Launcher_Plus.Service
                 var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
                 using var libVLC = new LibVLC("--quiet", "--no-video-title-show", "--no-stats");
                 using var media = new Media(libVLC, new Uri(sourcePath));
-                media.AddOption(":no-audio");
-                media.AddOption(":sout=#transcode{vcodec=h264,vb=6000,acodec=none}:std{access=file,mux=mp4,dst='" + EscapeVlcSoutPath(tempPath) + "'}");
+                media.AddOption(":sout=#transcode{vcodec=h264,venc=x264{preset=veryfast,crf=23,profile=high},threads=2,acodec=mp4a,ab=128,channels=2}" +
+                    ":std{access=file,mux=mp4,dst='" + EscapeVlcSoutPath(tempPath) + "'}");
                 media.AddOption(":no-sout-all");
 
                 using var player = new LibVLCSharp.Shared.MediaPlayer(libVLC);
@@ -680,7 +636,7 @@ namespace GenShin_Launcher_Plus.Service
 
         private static string BuildVideoCacheKey(VideoSourceStamp stamp)
         {
-            string raw = string.Join("|", stamp.SourcePath, stamp.SourceUrl, stamp.Length, stamp.LastWriteUtcTicks);
+            string raw = string.Join("|", VideoConversionProfile, stamp.SourcePath, stamp.SourceUrl, stamp.Length, stamp.LastWriteUtcTicks);
             byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes(raw));
             return Convert.ToHexString(hash).ToLowerInvariant();
         }

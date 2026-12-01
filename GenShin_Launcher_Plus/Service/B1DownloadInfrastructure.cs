@@ -156,7 +156,7 @@ public static class FileHashing
                 524288, FileOptions.Asynchronous | FileOptions.SequentialScan);
             if (stream.Length != expectedLength) return false;
             if (!IsMd5(expectedMd5)) return true;
-            var hash = await MD5.HashDataAsync(stream, ct).ConfigureAwait(false);
+            var hash = await Runtime.ResourceWork.HashAsync(stream, HashAlgorithmName.MD5, ct).ConfigureAwait(false);
             return Convert.ToHexString(hash).Equals(expectedMd5, StringComparison.OrdinalIgnoreCase);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
@@ -192,18 +192,28 @@ public static class ResumableDownloadService
         CancellationToken ct = default,
         Action<long>? progress = null,
         DownloadRateLimiter? limiter = null,
-        int maxRetries = 5)
+        int maxRetries = 5,
+        Action<long>? reusedProgress = null)
     {
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) ||
             (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
             throw new ArgumentException("Only HTTP(S) download URLs are supported.", nameof(url));
         if (expectedLength < 0) throw new ArgumentOutOfRangeException(nameof(expectedLength));
 
+        long reportedPosition = 0;
+        void ReportPosition(long position, bool fromNetwork)
+        {
+            var change = position - reportedPosition;
+            reportedPosition = position;
+            if (change != 0)
+                (fromNetwork ? progress : reusedProgress ?? progress)?.Invoke(change);
+        }
+
         var parent = Path.GetDirectoryName(destination);
         if (!string.IsNullOrWhiteSpace(parent)) Directory.CreateDirectory(parent);
         if (await FileHashing.MatchesAsync(destination, expectedLength, expectedMd5, ct).ConfigureAwait(false))
         {
-            progress?.Invoke(expectedLength);
+            ReportPosition(expectedLength, fromNetwork: false);
             return;
         }
 
@@ -234,7 +244,7 @@ public static class ResumableDownloadService
                     await FileHashing.MatchesAsync(part, expectedLength, expectedMd5, ct).ConfigureAwait(false))
                 {
                     Promote(part, destination, metadataPath);
-                    progress?.Invoke(expectedLength);
+                    ReportPosition(expectedLength, fromNetwork: false);
                     return;
                 }
 
@@ -255,7 +265,7 @@ public static class ResumableDownloadService
                         await FileHashing.MatchesAsync(part, expectedLength, expectedMd5, ct).ConfigureAwait(false))
                     {
                         Promote(part, destination, metadataPath);
-                        progress?.Invoke(expectedLength);
+                        ReportPosition(expectedLength, fromNetwork: false);
                         return;
                     }
                     DeletePartial(part, metadataPath);
@@ -313,6 +323,7 @@ public static class ResumableDownloadService
                 // interrupted transfer cannot later append bytes from a new
                 // object served at the same URL.
                 WriteMetadata(metadataPath, metadata);
+                ReportPosition(currentLength, fromNetwork: false);
 
                 await using (var output = new FileStream(part, FileMode.OpenOrCreate, FileAccess.ReadWrite,
                     FileShare.Read, BufferSize, FileOptions.Asynchronous | FileOptions.SequentialScan))
@@ -320,14 +331,17 @@ public static class ResumableDownloadService
                     output.Position = currentLength;
                     await using var input = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
                     var buffer = new byte[BufferSize];
-                    int read;
-                    while ((read = await input.ReadAsync(buffer.AsMemory(0, buffer.Length), ct).ConfigureAwait(false)) > 0)
+                    while (true)
                     {
+                        await Runtime.ResourceWork.WaitAsync(ct).ConfigureAwait(false);
+                        int read = await input.ReadAsync(buffer.AsMemory(), ct).ConfigureAwait(false);
+                        if (read == 0) break;
                         if (output.Position > expectedLength - read)
                             throw new DownloadPartException("下载内容超过清单长度。");
                         await limiter.WaitAsync(read, ct).ConfigureAwait(false);
+                        await Runtime.ResourceWork.WaitAsync(ct).ConfigureAwait(false);
                         await output.WriteAsync(buffer.AsMemory(0, read), ct).ConfigureAwait(false);
-                        progress?.Invoke(read);
+                        ReportPosition(output.Position, fromNetwork: true);
                     }
                     await output.FlushAsync(ct).ConfigureAwait(false);
                     output.Flush(true);
@@ -422,7 +436,7 @@ public static class InstallSpaceService
 {
     public static InstallSpaceEstimate EstimateChunkRemainder(ChunkDownloadPlan plan)
     {
-        var pending = plan.Files.Where(x => !x.IsFinished && !HoYoPlayApiService.IsAudioManifest(x.ManifestField)).ToList();
+        var pending = plan.Files.Where(x => !x.IsFinished).ToList();
         return Estimate(plan.InstallPath, pending.Sum(x => x.Chunks.Sum(c => c.CompressedSize)), pending.Sum(x => x.Size));
     }
     public static InstallSpaceEstimate Estimate(
@@ -618,6 +632,7 @@ public sealed class PredownloadMarker
     [JsonPropertyName("local_version")] public string LocalVersion { get; set; } = "";
     [JsonPropertyName("target_version")] public string TargetVersion { get; set; } = "";
     [JsonPropertyName("mode")] public GameDownloadMode Mode { get; set; }
+    [JsonPropertyName("sophon_cache_ids")] public bool UsesSophonCacheIds { get; set; }
     [JsonPropertyName("languages")] public List<string> Languages { get; set; } = new();
     [JsonPropertyName("entries")] public List<PredownloadCacheEntry> Entries { get; set; } = new();
     [JsonPropertyName("committed_at")] public DateTimeOffset CommittedAt { get; set; }
@@ -636,6 +651,12 @@ public static class PredownloadMarkerService
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web) { WriteIndented = true };
 
     public static string GetMarkerPath(string installPath) => Path.Combine(installPath, ".glp-predownload.json");
+
+    internal static bool NeedsSophonCacheMigration(PredownloadMarker marker)
+        => marker.Mode == GameDownloadMode.Patch && !marker.UsesSophonCacheIds &&
+            marker.Entries.Any(entry => CrossServerReuseService.IsMd5(entry.MD5) &&
+                string.Equals(entry.RelativePath.Replace('\\', '/'), "ldiff/" + entry.MD5,
+                    StringComparison.OrdinalIgnoreCase));
 
     public static async Task<bool> IsCompleteAsync(string installPath, string gameBiz, string? localVersion,
         string targetVersion, IEnumerable<string>? languages = null, CancellationToken ct = default)

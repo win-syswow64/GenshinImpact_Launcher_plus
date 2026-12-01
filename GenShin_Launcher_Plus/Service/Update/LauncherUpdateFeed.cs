@@ -17,7 +17,7 @@ public interface ILauncherUpdateFeed
 public sealed class HtmlLauncherUpdateFeed : ILauncherUpdateFeed
 {
     public Task<string> GetAsync(string kind, CancellationToken cancellationToken = default)
-        => HtmlHelper.GetInfoFromHtmlAsync(kind);
+        => HtmlHelper.GetInfoFromHtmlAsync(kind, cancellationToken);
 }
 
 /// <summary>Fixed responses, used by checks and for an offline/self-hosted channel.</summary>
@@ -31,5 +31,8 @@ public sealed class StaticLauncherUpdateFeed : ILauncherUpdateFeed
     public StaticLauncherUpdateFeed(string json) : this(_ => json) { }
 
     public Task<string> GetAsync(string kind, CancellationToken cancellationToken = default)
-        => Task.FromResult(_provider(kind) ?? "");
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return Task.FromResult(_provider(kind) ?? "");
+    }
 }

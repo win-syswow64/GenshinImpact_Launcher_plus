@@ -37,7 +37,8 @@ public static class GameStateService
             var info = await HoYoPlayApiService.GetGameScanInfoAsync(gameBiz, ct);
             if (info == null) return null;
             await using var file = new FileStream(exe, FileMode.Open, FileAccess.Read, FileShare.Read);
-            var hash = Convert.ToHexString(await System.Security.Cryptography.MD5.HashDataAsync(file, ct));
+            var hash = Convert.ToHexString(await Runtime.ResourceWork.HashAsync(file,
+                System.Security.Cryptography.HashAlgorithmName.MD5, ct).ConfigureAwait(false));
             return GetFingerprintVersion(info, hash);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
@@ -174,9 +175,7 @@ public static class GameStateService
         ct.ThrowIfCancellationRequested();
         var info = DetectLocalGameState(gameBiz, installPath);
         if (GameProfiles.FindById(new GameBiz(gameBiz).Game) == null) return info;
-        if (info.IsInstalled && info.LocalVersion == null)
-            info.LocalVersion = await GetLocalVersionAsync(gameBiz, info.InstallPath, ct).ConfigureAwait(false);
-
+        var release = HomeDataService.GetReleaseAsync(gameBiz, ct);
         if (!info.IsInstalled)
         {
             info.Availability = await HoYoPlayApiService.GetGameAvailabilityAsync(gameBiz, ct).ConfigureAwait(false);
@@ -187,14 +186,15 @@ public static class GameStateService
             else
                 info.State = GameState.NotInstalled;
             // Still check for latest version
-            var (latest, predownload) = await HoYoPlayApiService.GetLatestVersionsAsync(gameBiz, ct).ConfigureAwait(false);
+            var (latest, predownload) = await release.ConfigureAwait(false);
             info.LatestVersion = latest;
             info.PreDownloadVersion = predownload;
             return info;
         }
 
-        // Game is installed, check versions
-        var (latestVer, predownloadVer) = await HoYoPlayApiService.GetLatestVersionsAsync(gameBiz, ct).ConfigureAwait(false);
+        if (info.LocalVersion == null)
+            info.LocalVersion = await GetLocalVersionAsync(gameBiz, info.InstallPath, ct).ConfigureAwait(false);
+        var (latestVer, predownloadVer) = await release.ConfigureAwait(false);
         info.LatestVersion = latestVer;
         info.PreDownloadVersion = predownloadVer;
 
@@ -207,7 +207,7 @@ public static class GameStateService
             }
             else if (info.PreDownloadVersion != null)
             {
-                    info.State = IsPreDownloadFinished(info.InstallPath, info.LocalVersion?.ToString(), info.PreDownloadVersion, gameBiz)
+                info.State = HasPredownloadForHome(info.InstallPath, info.LocalVersion?.ToString(), info.PreDownloadVersion, gameBiz, ct)
                     ? GameState.Ready
                     : GameState.PreDownloadAvailable;
             }
@@ -218,7 +218,7 @@ public static class GameStateService
         }
         else if (info.PreDownloadVersion != null)
         {
-            info.State = IsPreDownloadFinished(info.InstallPath, info.LocalVersion?.ToString(), info.PreDownloadVersion, gameBiz)
+            info.State = HasPredownloadForHome(info.InstallPath, info.LocalVersion?.ToString(), info.PreDownloadVersion, gameBiz, ct)
                 ? GameState.Ready
                 : GameState.PreDownloadAvailable;
         }
@@ -229,6 +229,29 @@ public static class GameStateService
 
         Logger.Debug($"GameState: {gameBiz} state={info.State} local={info.LocalVersion} latest={info.LatestVersion} predownload={info.PreDownloadVersion}", "GameState");
         return info;
+    }
+
+    private static bool HasPredownloadForHome(string installPath, string? localVersion, string predownloadVersion,
+        string gameBiz, CancellationToken ct)
+    {
+        if (PredownloadMarkerService.TryRead(installPath) is not { } marker)
+            return IsPreDownloadFinished(installPath, localVersion, predownloadVersion, gameBiz);
+        if (marker.Schema != 1 || !string.Equals(marker.GameBiz, gameBiz, StringComparison.OrdinalIgnoreCase)
+            || !string.Equals(marker.TargetVersion, predownloadVersion, StringComparison.OrdinalIgnoreCase)
+            || (localVersion != null && !string.Equals(marker.LocalVersion, localVersion, StringComparison.OrdinalIgnoreCase))
+            || !string.Equals(GameInstallCoordinator.NormalizePath(marker.InstallPath),
+                GameInstallCoordinator.NormalizePath(installPath), StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        if (PredownloadMarkerService.NeedsSophonCacheMigration(marker)) return false;
+        // The install worker revalidates checksums before reusing these files.
+        return marker.Entries.Count > 0 && marker.Entries.All(entry =>
+        {
+            ct.ThrowIfCancellationRequested();
+            var path = HoYoPlayApiService.ResolveSafeChildPath(installPath, entry.RelativePath);
+            var file = path == null ? null : new FileInfo(path);
+            return file is { Exists: true } && file.Length == entry.Size;
+        });
     }
 
     public static bool IsPreDownloadFinished(string installPath, string? localVersion, string? preDownloadVersion, string? gameBiz = null)

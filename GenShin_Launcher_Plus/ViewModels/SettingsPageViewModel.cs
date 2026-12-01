@@ -445,8 +445,7 @@ namespace GenShin_Launcher_Plus.ViewModels
                 SetProperty(ref _enableDX12, value);
             }
         }
-        public bool DX12Visible => _enableDX12 ||
-            (_dxConfig != null && (_dxConfig.EnableDXSwitch || _dxConfig.ForceEnable || _dxConfig.UseDX12ByDefault));
+        public bool DX12Visible => _enableDX12 || _dxConfig?.SupportsDX12 == true;
         public string DX12StatusText => _dxConfig == null
             ? (_enableDX12 ? "DX12 已启用，但能力配置离线；本次启动不追加未知参数" : "DX12 能力未获取")
             : DX12Visible ? "该游戏支持 DX12 启动参数" : "当前游戏或 GPU 不支持 DX12";
@@ -1061,21 +1060,29 @@ namespace GenShin_Launcher_Plus.ViewModels
         private GameInstallService? _audioInstallService;
         public GameInstallService AudioInstallService => _audioInstallService ??= _gameInstallServiceFactory();
 
-        public void RefreshAudioPacks()
+        private int _audioScanVersion;
+
+        public async void RefreshAudioPacks()
         {
-            var path = App.Current.DataModel.GamePath;
-            if (string.IsNullOrEmpty(path) || !Directory.Exists(path))
+            int scan = ++_audioScanVersion;
+            var data = App.Current.DataModel;
+            var biz = data.ActiveBiz;
+            var path = data.GetExactGamePath(biz.Value);
+            var profile = data.ActiveGame;
+            AudioPacks = new List<AudioPackInfo>();
+            if (string.IsNullOrEmpty(path)) return;
+            try
             {
-                AudioPacks = new List<AudioPackInfo>();
-                return;
+                var packs = await Task.Run(() => Directory.Exists(path)
+                    ? GameInstallService.GetAudioPackStatus(path, profile, biz) : new List<AudioPackInfo>());
+                if (scan != _audioScanVersion || data.ActiveGameBiz != biz.Value) return;
+                var selected = data.GetSelectedAudioLanguages(biz.Value);
+                bool hasSelection = data.HasSelectedAudioLanguages(biz.Value);
+                foreach (var pack in packs)
+                    pack.IsSelected = hasSelection ? selected.Contains(pack.Field, StringComparer.OrdinalIgnoreCase) : pack.IsInstalled;
+                AudioPacks = packs;
             }
-            var packs = GameInstallService.GetAudioPackStatus(path, App.Current.DataModel.ActiveGame, App.Current.DataModel.ActiveBiz);
-            var selected = App.Current.DataModel.GetSelectedAudioLanguages(App.Current.DataModel.ActiveGameBiz);
-            if (!App.Current.DataModel.HasSelectedAudioLanguages(App.Current.DataModel.ActiveGameBiz))
-                selected = packs.Where(x => x.IsInstalled).Select(x => x.Field).ToList();
-            foreach (var pack in packs)
-                pack.IsSelected = selected.Contains(pack.Field, StringComparer.OrdinalIgnoreCase);
-            AudioPacks = packs;
+            catch (Exception ex) { Logger.Debug($"语音包检测失败：{ex.Message}", "Settings"); }
         }
 
         private void ToggleAudioPack(AudioPackInfo? pack)
@@ -1092,7 +1099,7 @@ namespace GenShin_Launcher_Plus.ViewModels
         {
             if (string.IsNullOrEmpty(audioField)) return;
             var gameBiz = App.Current.DataModel.ActiveGameBiz;
-            var installPath = App.Current.DataModel.GamePath;
+            var installPath = App.Current.DataModel.GetExactGamePath(gameBiz);
             if (string.IsNullOrEmpty(installPath)) { DialogHelper.ShowWarning("请先设置游戏目录", languages.TipsStr); return; }
 
             App.Current.DataModel.SetSelectedAudioLanguages(
@@ -1158,11 +1165,9 @@ namespace GenShin_Launcher_Plus.ViewModels
             App.Current.DataModel.SaveDataToFile();
         }
 
-        private void CheckUpdate()
+        private async void CheckUpdate()
         {
-            App.Current.IsLoadUpdated = false;
-            App.Current.DataModel.IsCloseUpdate = false;
-            _updateService.CheckUpdate(App.Current.ThisMainWindow);
+            await _updateService.ShowUpdateAsync(App.Current.ThisMainWindow, manual: true);
         }
 
         private async void SaveBackground()
@@ -1383,7 +1388,8 @@ namespace GenShin_Launcher_Plus.ViewModels
             UseThirdPartyTool = App.Current.DataModel.GetUseThirdPartyTool(biz.Value);
             StartGameWithCommandShell = App.Current.DataModel.GetStartGameWithCommandShell(biz.Value);
             LaunchArguments = App.Current.DataModel.GetLaunchArguments(biz.Value);
-            EnableDX12 = App.Current.DataModel.GetEnableDX12(biz.Value);
+            _dxConfig = null;
+            SetProperty(ref _enableDX12, App.Current.DataModel.GetEnableDX12(biz.Value), nameof(EnableDX12));
             OnPropertyChanged(nameof(DX12Visible));
             OnPropertyChanged(nameof(DX12StatusText));
         }
@@ -1391,15 +1397,20 @@ namespace GenShin_Launcher_Plus.ViewModels
         private async Task RefreshDXConfigAsync()
         {
             var biz = App.Current.DataModel.ActiveGameBiz;
+            GameDXConfig? config;
             try
             {
-                _dxConfig = await HoYoPlayApiService.GetDXConfigAsync(biz).ConfigureAwait(true);
+                config = await HoYoPlayApiService.GetDXConfigAsync(biz).ConfigureAwait(true);
             }
             catch (Exception ex)
             {
-                _dxConfig = null;
+                config = null;
                 Logger.Debug($"DX12 config unavailable: {ex.Message}", "GameSettings");
             }
+            if (App.Current.DataModel.ActiveGameBiz != biz) return;
+            _dxConfig = config;
+            bool? preference = App.Current.DataModel.GetDX12Preference(biz);
+            SetProperty(ref _enableDX12, preference ?? config?.UseDX12ByDefault == true, nameof(EnableDX12));
             OnPropertyChanged(nameof(DX12Visible));
             OnPropertyChanged(nameof(DX12StatusText));
         }

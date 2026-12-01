@@ -11,8 +11,8 @@ using GenShin_Launcher_Plus.Models;
 using GenShin_Launcher_Plus.Service.IService;
 using GenShin_Launcher_Plus.Service.Shell;
 using GenShin_Launcher_Plus.Service.Update;
-using GenShin_Launcher_Plus.ViewModels;
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 
 namespace GenShin_Launcher_Plus.Service
 {
@@ -28,7 +28,9 @@ namespace GenShin_Launcher_Plus.Service
         public const string ChannelGlobal = "UpdateGlobal";
 
         private readonly ILauncherUpdateFeed _feed;
-        private readonly ReleaseClient? _manifestClient;
+        private readonly ReleaseClient _manifestClient;
+        private readonly SemaphoreSlim _stageGate = new(1, 1);
+        private bool _showingUpdate;
         private readonly IUpdateBlobSource _blobs;
         private readonly Func<string> _installRoot;
         private readonly Func<string> _userDataRoot;
@@ -43,7 +45,7 @@ namespace GenShin_Launcher_Plus.Service
             Func<string>? currentVersion = null)
         {
             _feed = feed ?? new HtmlLauncherUpdateFeed();
-            _manifestClient = manifestClient;
+            _manifestClient = manifestClient ?? new ReleaseClient(new HttpReleaseFeed(), "");
             _blobs = blobSource ?? new HttpBlobSource();
             _installRoot = installRoot ?? (() => AppContext.BaseDirectory);
             _userDataRoot = userDataRoot ?? (() => UserDataLocation.Resolve());
@@ -64,12 +66,13 @@ namespace GenShin_Launcher_Plus.Service
         /// <summary>Reads the published channel and decides whether a newer version exists.</summary>
         public async Task<UpdateCheckResult> CheckAsync(bool useGlobal = false, CancellationToken cancellationToken = default)
         {
-            Phase = UpdatePhase.Checking;
+            cancellationToken.ThrowIfCancellationRequested();
+            SetCheckPhase(UpdatePhase.Checking);
             string current = _currentVersion();
             if (Core.TestBuildSettings.Enabled)
             {
                 LastMessage = "测试版本已暂停启动器版本校验与更新检查。";
-                Phase = UpdatePhase.Idle;
+                SetCheckPhase(UpdatePhase.Idle);
                 Logger.Info(LastMessage, "Update");
                 return new UpdateCheckResult(false, current, null, false, "", "", LastMessage);
             }
@@ -78,57 +81,78 @@ namespace GenShin_Launcher_Plus.Service
             {
                 json = await _feed.GetAsync(useGlobal ? ChannelGlobal : ChannelCn, cancellationToken).ConfigureAwait(false);
             }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                SetCheckPhase(UpdatePhase.Canceled);
+                throw;
+            }
             catch (Exception ex)
             {
                 LastMessage = $"无法获取更新信息：{ex.Message}";
-                Phase = UpdatePhase.Failed;
+                SetCheckPhase(UpdatePhase.Failed);
                 Logger.Warn($"Update check failed: {ex.GetType().Name}", "Update");
                 return new UpdateCheckResult(false, current, null, false, "", "", LastMessage);
             }
 
-            UpdateModel? model = null;
             try
             {
-                if (!string.IsNullOrWhiteSpace(json)) model = JsonConvert.DeserializeObject<UpdateModel>(json);
-            }
-            catch (Exception ex)
-            {
-                Logger.Warn($"Update info could not be parsed: {ex.GetType().Name}", "Update");
-            }
-
-            if (model is null || string.IsNullOrWhiteSpace(model.Version))
-            {
-                LastMessage = "更新源没有返回有效的版本信息。";
-                Phase = UpdatePhase.Idle;
-                return new UpdateCheckResult(false, current, null, false, "", "", LastMessage);
-            }
-
-            // Only a strictly newer numeric version starts an update; an unparsable
-            // version on either side is reported instead of guessing.
-            bool available = LauncherVersion.IsNewer(model.Version, current);
-            string packageUrl = FirstNonEmpty(useGlobal ? model.GlobalDownloadUrl : model.DownloadUrl,
-                useGlobal ? model.DownloadUrl : model.GlobalDownloadUrl);
-
-            LauncherReleaseDetail? detail = string.IsNullOrWhiteSpace(model.ManifestUrl)
-                ? null
-                : new LauncherReleaseDetail
+                var document = JObject.Parse(json);
+                LauncherReleaseDetail? detail;
+                if (document.GetValue("releases", StringComparison.OrdinalIgnoreCase) is not null)
                 {
-                    Version = model.Version,
-                    ManifestUrl = model.ManifestUrl!,
-                    Title = model.Title ?? "",
-                    Notes = model.Content ?? "",
-                    Required = model.RequisiteUpdate,
-                    InstallType = Installation.Type.ToString(),
-                };
+                    var release = document.ToObject<LauncherReleaseInfo>()!;
+                    if (!release.TryGet(RuntimeInformation.ProcessArchitecture, Installation.Type, out detail) || detail is null)
+                        return CheckFailure(current, "更新源没有适用于当前架构与安装方式的版本。");
+                    if (string.IsNullOrWhiteSpace(detail.Version)) detail.Version = release.Version;
+                }
+                else if (document.GetValue("manifest_url", StringComparison.OrdinalIgnoreCase) is not null
+                    || document.GetValue("package_url", StringComparison.OrdinalIgnoreCase) is not null)
+                {
+                    detail = document.ToObject<LauncherReleaseDetail>()!;
+                }
+                else
+                {
+                    var model = document.ToObject<UpdateModel>()!;
+                    detail = new LauncherReleaseDetail
+                    {
+                        Version = model.Version, Title = model.Title ?? "", Notes = model.Content ?? "",
+                        Required = model.RequisiteUpdate, ManifestUrl = model.ManifestUrl ?? "",
+                        PackageUrl = FirstNonEmpty(useGlobal ? model.GlobalDownloadUrl : model.DownloadUrl,
+                            useGlobal ? model.DownloadUrl : model.GlobalDownloadUrl),
+                        PackageHash = model.PackageHash ?? "",
+                    };
+                }
+                if (LauncherVersion.TryParse(detail.Version) is null || LauncherVersion.TryParse(current) is null)
+                    return CheckFailure(current, "更新源或当前程序的版本号无效，无法比较版本。");
+                if ((!string.IsNullOrWhiteSpace(detail.Architecture)
+                    && !detail.Architecture.Equals(RuntimeInformation.ProcessArchitecture.ToString(), StringComparison.OrdinalIgnoreCase))
+                    || (!string.IsNullOrWhiteSpace(detail.InstallType)
+                    && !detail.InstallType.Equals(Installation.Type.ToString(), StringComparison.OrdinalIgnoreCase)))
+                    return CheckFailure(current, "更新版本与当前架构或安装方式不匹配。");
 
-            string message = available
-                ? $"发现新版本 {model.Version}（当前 {current}）" + (model.RequisiteUpdate ? "，此为必须更新。" : "。")
-                : $"当前已是最新版本（{current}）。";
+                bool available = LauncherVersion.IsNewer(detail.Version, current);
+                LastMessage = available ? $"发现新版本 {detail.Version}（当前 {current}）。" : $"当前已是最新版本（{current}）。";
+                // Checking must not reset the state of an in-flight staging operation.
+                SetCheckPhase(available ? UpdatePhase.Ready : UpdatePhase.Idle);
+                return new UpdateCheckResult(available, current, detail.Version, detail.Required,
+                    detail.Title, detail.Notes, LastMessage, detail, detail.PackageUrl, detail.PackageHash);
+            }
+            catch (JsonException)
+            {
+                return CheckFailure(current, "更新源没有返回有效的版本信息。");
+            }
+        }
+
+        private UpdateCheckResult CheckFailure(string current, string message)
+        {
             LastMessage = message;
-            Phase = available ? UpdatePhase.Ready : UpdatePhase.Idle;
-            Logger.Info($"Update check: {message} (channel={(useGlobal ? ChannelGlobal : ChannelCn)})", "Update");
-            return new UpdateCheckResult(available, current, model.Version, model.RequisiteUpdate,
-                model.Title ?? "", model.Content ?? "", message, detail, packageUrl, model.PackageHash);
+            SetCheckPhase(UpdatePhase.Failed);
+            return new UpdateCheckResult(false, current, null, false, "", "", message);
+        }
+
+        private void SetCheckPhase(UpdatePhase phase)
+        {
+            if (_stageGate.CurrentCount != 0 && Phase != UpdatePhase.Applying) Phase = phase;
         }
 
         /// <summary>
@@ -140,33 +164,41 @@ namespace GenShin_Launcher_Plus.Service
             Action<long, long>? progress = null,
             CancellationToken cancellationToken = default)
         {
-            if (!check.Available) return new UpdateStageResult(false, UpdatePhase.Idle, "没有可安装的更新。");
+            if (!check.CanSelfUpdate) return new UpdateStageResult(false, UpdatePhase.Failed, "该版本无法自动更新，请使用完整安装包。");
+            if (Phase == UpdatePhase.Applying) return new UpdateStageResult(false, UpdatePhase.Failed, "更新正在安装，请稍候。");
             string version = check.LatestVersion ?? "";
-            if (string.IsNullOrWhiteSpace(version) || version.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+            if (LauncherVersion.TryParse(version) is null || version is "." or ".." || version.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
                 return new UpdateStageResult(false, UpdatePhase.Failed, "更新版本号无效，已取消更新。");
 
+            if (!await _stageGate.WaitAsync(0, cancellationToken).ConfigureAwait(false))
+                return new UpdateStageResult(false, UpdatePhase.Failed, "已有启动器更新任务正在运行。");
             Phase = UpdatePhase.Staging;
             try
             {
                 string root = InstallRoot;
-                string versionRoot = Path.Combine(root, "Config", "Update", version);
+                string updateRoot = Path.Combine(root, "Config", "Update");
+                Directory.CreateDirectory(updateRoot);
+                // The exclusive handle also prevents two launcher processes from preparing the same installation.
+                using var lease = new FileStream(Path.Combine(updateRoot, "prepare.lock"), FileMode.OpenOrCreate,
+                    FileAccess.ReadWrite, FileShare.None);
+                string versionRoot = Path.Combine(updateRoot, version);
                 string staging = Path.Combine(versionRoot, "staging");
 
-                var result = check.Detail?.ManifestUrl is { Length: > 0 } manifestUrl && _manifestClient is not null
+                var result = check.Detail?.ManifestUrl is { Length: > 0 } manifestUrl
                     ? await StageFromManifestAsync(manifestUrl, root, version, versionRoot, staging, progress, cancellationToken)
                         .ConfigureAwait(false)
                     : await StageFromPackageAsync(check, root, version, versionRoot, staging, progress, cancellationToken)
                         .ConfigureAwait(false);
 
-                Phase = result.Success ? UpdatePhase.Ready : UpdatePhase.Failed;
+                Phase = result.Phase;
                 LastMessage = result.Message;
                 return result;
             }
             catch (OperationCanceledException)
             {
-                Phase = UpdatePhase.Failed;
-                LastMessage = "更新已取消，当前版本未改动。";
-                return new UpdateStageResult(false, UpdatePhase.Failed, LastMessage);
+                Phase = UpdatePhase.Canceled;
+                LastMessage = "更新已取消，可以重新下载。";
+                return new UpdateStageResult(false, UpdatePhase.Canceled, LastMessage);
             }
             catch (Exception ex)
             {
@@ -175,6 +207,7 @@ namespace GenShin_Launcher_Plus.Service
                 Logger.Error($"Update staging failed: {ex.GetType().Name}: {ex.Message}", "Update");
                 return new UpdateStageResult(false, UpdatePhase.Failed, LastMessage);
             }
+            finally { _stageGate.Release(); }
         }
 
         private async Task<UpdateStageResult> StageFromManifestAsync(
@@ -186,8 +219,10 @@ namespace GenShin_Launcher_Plus.Service
             Action<long, long>? progress,
             CancellationToken cancellationToken)
         {
-            var (manifest, message) = await _manifestClient!.GetManifestAsync(manifestUrl, cancellationToken).ConfigureAwait(false);
+            var (manifest, message) = await _manifestClient.GetManifestAsync(manifestUrl, cancellationToken).ConfigureAwait(false);
             if (manifest is null) return new UpdateStageResult(false, UpdatePhase.Failed, message);
+            if (LauncherVersion.Compare(manifest.Version, version) != 0)
+                return new UpdateStageResult(false, UpdatePhase.Failed, "发布清单版本与目标版本不一致。");
 
             var index = await LocalFileIndex.BuildAsync(root, _userDataRoot(), null, cancellationToken).ConfigureAwait(false);
             var plan = UpdatePlanner.Build(manifest, root, _userDataRoot(),
@@ -197,6 +232,7 @@ namespace GenShin_Launcher_Plus.Service
             var stagingService = new UpdateStagingService(_blobs, versionRoot) { ProgressChanged = progress };
             var staged = await stagingService.StageAsync(plan, staging, cancellationToken).ConfigureAwait(false);
             if (!staged.Success) return staged;
+            cancellationToken.ThrowIfCancellationRequested();
 
             WriteJournal(root, version, staging, plan.Reuse.Concat(plan.Download)
                 .Select(x => new UpdatePlanFileEntry { Path = x.RelativePath, Size = x.Size, Hash = x.Hash })
@@ -251,6 +287,7 @@ namespace GenShin_Launcher_Plus.Service
             var extraction = await UpdatePackage
                 .ExtractAsync(package, staging, _userDataRoot(), cancellationToken)
                 .ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
             if (!extraction.Success) return new UpdateStageResult(false, UpdatePhase.Failed, extraction.Message);
 
             WriteJournal(root, version, staging, extraction.Files.ToList(), Array.Empty<string>());
@@ -287,11 +324,49 @@ namespace GenShin_Launcher_Plus.Service
         /// </summary>
         public bool Apply(UpdateCheckResult check, string stagingDirectory, out string message)
         {
+            if (Runtime.ResourceWork.IsPaused)
+            {
+                message = "游戏运行中，请退出游戏后再重启安装更新。";
+                return false;
+            }
+            if (Phase == UpdatePhase.Applying || !_stageGate.Wait(0))
+            {
+                message = "已有启动器更新任务正在运行。";
+                return false;
+            }
+            try
+            {
+                string updateRoot = Path.Combine(InstallRoot, "Config", "Update");
+                Directory.CreateDirectory(updateRoot);
+                using var lease = new FileStream(Path.Combine(updateRoot, "prepare.lock"), FileMode.OpenOrCreate,
+                    FileAccess.ReadWrite, FileShare.None);
+                return ApplyPrepared(check, stagingDirectory, out message);
+            }
+            catch (Exception ex)
+            {
+                message = $"无法启动安装更新：{ex.Message}";
+                LastMessage = message;
+                Phase = UpdatePhase.Failed;
+                return false;
+            }
+            finally { _stageGate.Release(); }
+        }
+
+        private bool ApplyPrepared(UpdateCheckResult check, string stagingDirectory, out string message)
+        {
             string root = InstallRoot;
             var entry = UpdateJournal.Read(UpdateJournal.PathFor(root));
             if (entry is null || entry.Files.Count == 0)
             {
                 message = "没有可应用的更新记录，当前版本未改动。";
+                return false;
+            }
+            if (!check.CanSelfUpdate
+                || entry.Phase != nameof(UpdateJournalPhase.Prepared)
+                || !string.Equals(Path.GetFullPath(entry.StagingDirectory), Path.GetFullPath(stagingDirectory), StringComparison.OrdinalIgnoreCase)
+                || !string.Equals(Path.GetFullPath(entry.InstallRoot), root, StringComparison.OrdinalIgnoreCase))
+            {
+                message = "更新记录尚未准备完成或暂存目录不匹配，请重新下载更新。";
                 return false;
             }
             if (!string.Equals(entry.Version, check.LatestVersion, StringComparison.OrdinalIgnoreCase))
@@ -315,6 +390,7 @@ namespace GenShin_Launcher_Plus.Service
             }
 
             Phase = UpdatePhase.Applying;
+            process.Dispose();
             message = "更新程序已启动，启动器将退出以完成替换；失败会自动回滚。";
             LastMessage = message;
             Logger.Info(message, "Update");
@@ -325,101 +401,33 @@ namespace GenShin_Launcher_Plus.Service
         public Task<UpdateRecoveryReport> RecoverAsync(CancellationToken cancellationToken = default)
             => new UpdateRecoveryService(InstallRoot, _userDataRoot()).RecoverAsync(cancellationToken);
 
-        public async void CheckUpdate(MainWindow main)
+        /// <summary>Automatic startup and manual checks share one update surface.</summary>
+        public async Task ShowUpdateAsync(MainWindow main, bool manual = false)
         {
+            if (_showingUpdate || main.MainGrid.Children.OfType<Views.UpdatePage>().Any()) return;
+            _showingUpdate = true;
             try
             {
                 var check = await CheckAsync(UseGlobalSource);
-                if (!check.Available || App.Current.IsLoadUpdated) return;
-
-                Logger.Info($"New version available: {check.CurrentVersion} -> {check.LatestVersion} (req={check.Required})", "Update");
-                if (App.Current.DataModel.IsCloseUpdate && !check.Required) return;
-
-                App.Current.UpdateObject = new UpdateModel
+                if (!check.Available)
                 {
-                    Version = check.LatestVersion ?? "",
-                    Title = check.Title,
-                    Content = check.Notes,
-                    RequisiteUpdate = check.Required,
-                    DownloadUrl = check.PackageUrl ?? "",
-                    GlobalDownloadUrl = check.PackageUrl ?? "",
-                };
-
-                var updatePage = new Views.UpdatePage();
-                Grid.SetColumnSpan(updatePage, 2);
-                Grid.SetRowSpan(updatePage, 2);
-                Panel.SetZIndex(updatePage, 999);
-                main.MainGrid.Children.Add(updatePage);
+                    if (manual) DialogHelper.ShowInfo(check.Message, App.Current.Language.TipsStr);
+                    return;
+                }
+                if (!manual && App.Current.DataModel.IsCloseUpdate && !check.Required) return;
+                var page = new Views.UpdatePage(check);
+                Grid.SetColumnSpan(page, 2);
+                Grid.SetRowSpan(page, 2);
+                Panel.SetZIndex(page, 999);
+                main.MainGrid.Children.Add(page);
                 App.Current.IsLoadUpdated = true;
             }
             catch (Exception ex)
             {
                 Logger.Warn($"Update check failed: {ex.GetType().Name}: {ex.Message}", "Update");
+                if (manual) DialogHelper.ShowError(ex.Message, App.Current.Language.Error);
             }
-        }
-
-        public async void UpdateRun(UpdatePageViewModel vm)
-        {
-            if (!vm.ButtonIsEnabled)
-            {
-                DialogHelper.ShowInfo(App.Current.Language.RepWarnStr, App.Current.Language.TipsStr);
-                return;
-            }
-
-            vm.ButtonIsEnabled = false;
-            vm.ViewControlVisibility = Visibility.Visible;
-            try
-            {
-                UseGlobalSource = vm.UseGlobalUrlCheck;
-                var check = await CheckAsync(vm.UseGlobalUrlCheck);
-                if (!check.Available)
-                {
-                    DialogHelper.ShowError(check.Message, App.Current.Language.Error);
-                    return;
-                }
-                if (!check.CanSelfUpdate)
-                {
-                    DialogHelper.ShowError("该版本要求使用安装包更新，已停止自动更新。", App.Current.Language.Error);
-                    return;
-                }
-
-                var staged = await StageAsync(check, (done, total) =>
-                {
-                    if (total > 0) vm.DFC.DownloadBarMax = total;
-                    vm.DFC.DownloadBarValue = done;
-                    vm.DFC.SetProgressBar();
-                });
-                vm.ViewControlVisibility = Visibility.Collapsed;
-                if (!staged.Success)
-                {
-                    DialogHelper.ShowError(staged.Message, App.Current.Language.Error);
-                    return;
-                }
-
-                string question = $"{staged.Message} 是否立即重启完成安装？";
-                if (!DialogHelper.ShowYesNo(question, App.Current.Language.TipsStr))
-                {
-                    vm.ButtonIsEnabled = true;
-                    return;
-                }
-
-                if (Apply(check, staged.StagingDirectory!, out string message))
-                {
-                    Environment.Exit(0);
-                    return;
-                }
-                DialogHelper.ShowError(message, App.Current.Language.Error);
-            }
-            catch (Exception ex)
-            {
-                Logger.Error($"Update failed: {ex.GetType().Name}: {ex.Message}", "Update");
-                DialogHelper.ShowError(ex.Message, App.Current.Language.Error);
-            }
-            finally
-            {
-                vm.ViewControlVisibility = Visibility.Collapsed;
-                vm.ButtonIsEnabled = true;
-            }
+            finally { _showingUpdate = false; }
         }
 
         private static string FirstNonEmpty(params string?[] values)

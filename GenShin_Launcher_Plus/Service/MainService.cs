@@ -31,10 +31,11 @@ namespace GenShin_Launcher_Plus.Service
         {
             try
             {
+                var background = MainBackgroundLoadAsync(vm);
                 bool pathsChanged = await CheckConfigAsync(main);
                 if (pathsChanged)
                     vm.RefreshGameSelector(reloadBackground: false);
-                await MainBackgroundLoadAsync(vm);
+                await background;
             }
             catch (Exception ex)
             {
@@ -71,7 +72,7 @@ namespace GenShin_Launcher_Plus.Service
                 {
                     if (Volatile.Read(ref _backgroundLoadGeneration) != generation || _session.Data.ActiveGameBiz != gameBiz) return;
                     _session.MainWindow?.SetBackgroundResource(
-                        "pack://application:,,,/Images/MainBackground.jpg");
+                        "pack://application:,,,/Images/FluentHero.jpg");
                 });
             }
             finally
@@ -120,143 +121,33 @@ namespace GenShin_Launcher_Plus.Service
         private async Task LoadGameBackgroundCoreAsync(CancellationToken cancellationToken)
         {
             var main = _session.MainWindow;
-            if (main == null) { Logger.Debug("main is null, skip", "BG"); return; }
             var profile = _session.Data.ActiveGame;
-            if (profile == null) { Logger.Debug("profile is null, skip", "BG"); return; }
-            var loadGameId = profile.Id;
-            var loadGameBiz = _session.Data.ActiveGameBiz;
-            bool IsStillActive() =>
-                _session.Data.ActiveGameBiz == loadGameBiz &&
-                _session.Data.ActiveGame?.Id == loadGameId;
+            if (main == null || profile == null) return;
+            string gameBiz = _session.Data.ActiveGameBiz;
+            string selection = _session.Data.GetSelectedBackgroundId(profile.Id);
+            string custom = _session.Data.GetCustomBackground(profile.Id);
+            string legacy = _session.Data.BackgroundPath;
+            HomeBackground? displayed = null;
 
-            Logger.Debug("LoadGameBackground: game=" + profile.Id + " biz=" + loadGameBiz, "BG");
+            var background = await Task.Run(() => HomeBackgroundService.LoadAsync(
+                profile, gameBiz, selection, custom, legacy, PublishAsync, cancellationToken), cancellationToken);
+            await PublishAsync(background);
 
-            // 1. Per-game custom background file
-            string customBg = _session.Data.GetCustomBackground(profile.Id);
-            if (!string.IsNullOrEmpty(customBg) && File.Exists(customBg))
+            async Task PublishAsync(HomeBackground item)
             {
-                Logger.Debug("Using custom background: " + customBg, "BG");
-                if (!IsStillActive()) return;
-                if (BackgroundService.IsVideoFile(customBg))
+                await main.Dispatcher.InvokeAsync(() =>
                 {
-                    var playable = await BackgroundService.PreparePlayableVideoAsync(customBg, profile.Id, customBg, cancellationToken);
-                    if (!IsStillActive()) return;
-                    System.Windows.Application.Current.Dispatcher.Invoke(() => main.SetBackgroundVideo(playable));
-                }
-                else
-                    System.Windows.Application.Current.Dispatcher.Invoke(() => main.SetBackgroundImage(customBg));
-                return;
+                    if (cancellationToken.IsCancellationRequested || _session.Data.ActiveGameBiz != gameBiz || item == displayed)
+                        return;
+                    displayed = item;
+                    if (item.Path is not { } path)
+                        main.SetBackgroundResource("pack://application:,,,/Images/FluentHero.jpg");
+                    else if (item.IsVideo)
+                        main.SetBackgroundVideo(path, item.Overlay, item.Poster, item.OriginalVideo);
+                    else
+                        main.SetBackgroundImage(path);
+                }, System.Windows.Threading.DispatcherPriority.Background, cancellationToken);
             }
-
-            // 2. Legacy global custom background (backward compat)
-            string legacyBg = _session.Data.BackgroundPath;
-            if (!string.IsNullOrEmpty(legacyBg) && File.Exists(legacyBg))
-            {
-                Logger.Debug("Using legacy background: " + legacyBg, "BG");
-                if (!IsStillActive()) return;
-                if (BackgroundService.IsVideoFile(legacyBg))
-                {
-                    var playable = await BackgroundService.PreparePlayableVideoAsync(legacyBg, profile.Id, legacyBg, cancellationToken);
-                    if (!IsStillActive()) return;
-                    System.Windows.Application.Current.Dispatcher.Invoke(() => main.SetBackgroundVideo(playable));
-                }
-                else
-                    System.Windows.Application.Current.Dispatcher.Invoke(() => main.SetBackgroundImage(legacyBg));
-                return;
-            }
-
-            // 3. API backgrounds
-            Logger.Debug("Fetching API backgrounds...", "BG");
-            var allBgs = await BackgroundService.FetchBackgroundsAsync(profile, loadGameBiz, cancellationToken);
-            if (!IsStillActive()) return;
-            Logger.Debug("Fetched " + allBgs.Count + " backgrounds from API", "BG");
-
-            if (allBgs.Count == 0)
-            {
-                Logger.Warn("No backgrounds returned from API", "BG");
-                if (!IsStillActive()) return;
-                System.Windows.Application.Current.Dispatcher.Invoke(() =>
-                    main.SetBackgroundResource("pack://application:,,,/Images/MainBackground.jpg"));
-                return;
-            }
-
-            // Log all available backgrounds
-            for (int i = 0; i < allBgs.Count; i++)
-            {
-                var b = allBgs[i];
-                string url = b.IsVideo ? (b.Video?.Url ?? "null") : (b.Background?.Url ?? "null");
-                Logger.Debug("  bg[" + i + "] id=" + b.Id + " type=" + b.Type + " url=" + url, "BG");
-            }
-
-            // Try to cache and display each background in order
-            string? cacheFile = null;
-            HoYoGameBackground? selected = null;
-            string preferredBackgroundId = _session.Data.GetSelectedBackgroundId(profile.Id);
-            var orderedBackgrounds = allBgs
-                .OrderByDescending(bg => !string.IsNullOrWhiteSpace(preferredBackgroundId) && bg.Id == preferredBackgroundId)
-                .ToList();
-            foreach (var bg in orderedBackgrounds)
-            {
-                string? url = bg.IsVideo ? bg.Video?.Url : bg.Background?.Url;
-                if (string.IsNullOrEmpty(url) || url.StartsWith("pack:"))
-                {
-                    Logger.Debug("  skip bg id=" + bg.Id + " (no url)", "BG");
-                    continue;
-                }
-                Logger.Debug("  trying bg id=" + bg.Id + " url=" + url, "BG");
-                cacheFile = await BackgroundService.CacheBackgroundFileAsync(url, profile.Id, cancellationToken);
-                if (!IsStillActive()) return;
-                if (cacheFile != null)
-                {
-                    selected = bg;
-                    Logger.Debug("  cached: " + cacheFile, "BG");
-                    break;
-                }
-                Logger.Debug("  cache returned null, trying next", "BG");
-            }
-
-            if (cacheFile == null || selected == null)
-            {
-                Logger.Warn("All backgrounds failed to cache, using default", "BG");
-                if (!IsStillActive()) return;
-                System.Windows.Application.Current.Dispatcher.Invoke(() =>
-                    main.SetBackgroundResource("pack://application:,,,/Images/MainBackground.jpg"));
-                return;
-            }
-
-            // Display the background
-            if (selected.IsVideo)
-            {
-                // Cache the theme overlay (for video overlay)
-                string? themePath = null;
-                if (selected.Theme != null && !string.IsNullOrEmpty(selected.Theme.Url))
-                    themePath = await BackgroundService.CacheBackgroundFileAsync(selected.Theme.Url, profile.Id, cancellationToken);
-                if (!IsStillActive()) return;
-                // Cache the static fallback image (for when video can't play, e.g. WebM)
-                string? fallbackPath = null;
-                if (selected.Background != null && !string.IsNullOrEmpty(selected.Background.Url))
-                    fallbackPath = await BackgroundService.CacheBackgroundFileAsync(selected.Background.Url, profile.Id, cancellationToken);
-                if (!IsStillActive()) return;
-                string playbackPath = await BackgroundService.PreparePlayableVideoAsync(cacheFile, profile.Id, selected.Video?.Url, cancellationToken);
-                if (!IsStillActive()) return;
-                Logger.Debug("Setting VIDEO bg: video=" + playbackPath + " source=" + cacheFile + " theme=" + themePath + " fallback=" + fallbackPath, "BG");
-                System.Windows.Application.Current.Dispatcher.Invoke(() =>
-                    main.SetBackgroundVideo(playbackPath, themePath, fallbackPath));
-                BackgroundService.CleanupUnusedBackgroundCache(profile.Id, new[] { cacheFile, themePath, fallbackPath, playbackPath });
-            }
-            else
-            {
-                Logger.Debug("Setting IMAGE background: " + cacheFile, "BG");
-                if (!IsStillActive()) return;
-                System.Windows.Application.Current.Dispatcher.Invoke(() =>
-                    main.SetBackgroundImage(cacheFile));
-                BackgroundService.CleanupUnusedBackgroundCache(profile.Id, new[] { cacheFile });
-            }
-
-            if (!selected.IsCustom && !string.IsNullOrEmpty(selected.Id))
-                _session.Data.SetSelectedBackgroundId(profile.Id, selected.Id);
-
-            Logger.Debug("Background loaded OK: " + selected.Id, "BG");
         }
 
         public async Task<bool> CheckConfigAsync(MainWindow main)

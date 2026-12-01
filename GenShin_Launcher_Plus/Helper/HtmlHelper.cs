@@ -25,16 +25,17 @@ namespace GenShin_Launcher_Plus.Helper
             return doc.RootElement.Clone();
         }
 
-        public static async Task<string> GetInfoFromHtmlAsync(string tag)
+        public static async Task<string> GetInfoFromHtmlAsync(string tag, CancellationToken cancellationToken = default)
         {
             const string url = "https://api.nahidaya.top/API/genshinimpact.php";
             try
             {
-                var data = await GetAPIData(url).ConfigureAwait(false);
+                var data = await GetAPIData(url, cancellationToken).ConfigureAwait(false);
                 var result = data.GetProperty(tag).ToString();
                 Logger.Debug($"Info from API ({tag}): {result}", "API");
                 return result;
             }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
             catch (Exception ex)
             {
                 Logger.Warn($"Failed to get info ({tag}): {ex.Message}", "API");

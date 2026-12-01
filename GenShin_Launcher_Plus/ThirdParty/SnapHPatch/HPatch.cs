@@ -67,7 +67,7 @@ public static unsafe partial class HPatch
     }
 
 
-    public static bool PatchZstandard(Stream? source, Stream diff, Stream target, long expectedSize)
+    public static bool PatchZstandard(Stream? source, Stream diff, Stream target, long? expectedSize)
     {
         using StreamInput sourceAdapter = new(source);
         using StreamInput diffAdapter = new(diff);
@@ -76,7 +76,7 @@ public static unsafe partial class HPatch
         {
             return false;
         }
-        if (newDataSize != (ulong)expectedSize) return false;
+        if (expectedSize is long size && newDataSize != (ulong)size) return false;
         using StreamOutput targetAdapter = new(target, newDataSize);
         Decompress decompressor = Decompress.CreateZstandard();
         return PatchWithDecompressor(&sourceAdapter, &diffAdapter, &targetAdapter, &decompressor);

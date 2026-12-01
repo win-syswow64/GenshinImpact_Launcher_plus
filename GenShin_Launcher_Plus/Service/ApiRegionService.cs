@@ -1,6 +1,7 @@
 using System;
 using System.Net;
 using System.Net.Http;
+using System.Net.NetworkInformation;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -30,19 +31,23 @@ public static class ApiRegionService
 
     private static readonly SemaphoreSlim ResolveLock = new(1, 1);
     private static readonly TimeSpan CacheDuration = TimeSpan.FromHours(1);
-    private static ApiRegion? _cachedRegion;
-    private static DateTimeOffset _cacheExpiresAt;
+    private sealed record CachedRegion(ApiRegion Region, DateTimeOffset ExpiresAt, int NetworkGeneration);
+    private static CachedRegion? _cachedRegion;
+    private static int _networkGeneration;
+
+    static ApiRegionService()
+        => NetworkChange.NetworkAddressChanged += (_, _) => Interlocked.Increment(ref _networkGeneration);
 
     public static async ValueTask<ApiRegion> GetCurrentRegionAsync(CancellationToken cancellationToken = default)
     {
-        if (_cachedRegion is { } cached && _cacheExpiresAt > DateTimeOffset.UtcNow)
-            return cached;
+        cancellationToken.ThrowIfCancellationRequested();
+        if (GetCachedRegion(Volatile.Read(ref _networkGeneration)) is { } cached) return cached;
 
         await ResolveLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        int generation = Volatile.Read(ref _networkGeneration);
         try
         {
-            if (_cachedRegion is { } lockedCached && _cacheExpiresAt > DateTimeOffset.UtcNow)
-                return lockedCached;
+            if (GetCachedRegion(generation) is { } lockedCached) return lockedCached;
 
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeout.CancelAfter(TimeSpan.FromSeconds(5));
@@ -69,17 +74,17 @@ public static class ApiRegionService
                 throw new InvalidOperationException("IP information response contains no country.");
 
             var region = new ApiRegion(country, IsChinaCountry(country), false);
-            Cache(region);
+            Cache(region, CacheDuration, generation);
             Logger.Info($"API region resolved: country={country}, cluster={(region.IsChina ? "mihoyo" : "hoyoverse")}", "Region");
             return region;
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            return GetFallbackRegion("IP information request timed out");
+            return GetFallbackRegion("IP information request timed out", generation);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            return GetFallbackRegion("IP information request failed: " + ex.Message);
+            return GetFallbackRegion("IP information request failed: " + ex.Message, generation);
         }
         finally
         {
@@ -90,33 +95,33 @@ public static class ApiRegionService
     public static bool IsChinaCountry(string? country)
     {
         if (string.IsNullOrWhiteSpace(country)) return false;
-        return country.Trim() is "中国" or "中国大陆" or "China" or "CN";
+        return country.Trim().ToUpperInvariant() is "中国" or "中国大陆" or "CHINA" or "CN";
     }
 
-    private static ApiRegion GetFallbackRegion(string reason)
+    private static ApiRegion? GetCachedRegion(int generation)
+        => Volatile.Read(ref _cachedRegion) is { } cached &&
+            cached.NetworkGeneration == generation && cached.ExpiresAt > DateTimeOffset.UtcNow ? cached.Region : null;
+
+    private static ApiRegion GetFallbackRegion(string reason, int generation)
     {
-        if (_cachedRegion is { } stale)
+        if (Volatile.Read(ref _cachedRegion) is { Region.IsFallback: false } stale && stale.NetworkGeneration == generation)
         {
-            _cacheExpiresAt = DateTimeOffset.UtcNow.AddMinutes(5);
-            Logger.Warn($"{reason}; using cached country {stale.Country}.", "Region");
-            return stale;
+            Cache(stale.Region, TimeSpan.FromMinutes(2), generation);
+            Logger.Warn($"{reason}; using cached country {stale.Region.Country}.", "Region");
+            return stale.Region;
         }
 
         // Only an affirmative China response may select the miHoYo artwork
         // cluster. An unknown location therefore falls back to HoYoverse and
         // is retried after a short cache interval.
         var fallback = new ApiRegion("未知", false, true);
-        _cachedRegion = fallback;
-        _cacheExpiresAt = DateTimeOffset.UtcNow.AddMinutes(2);
+        Cache(fallback, TimeSpan.FromMinutes(2), generation);
         Logger.Warn(reason + "; temporarily using hoyoverse artwork API.", "Region");
         return fallback;
     }
 
-    private static void Cache(ApiRegion region)
-    {
-        _cachedRegion = region;
-        _cacheExpiresAt = DateTimeOffset.UtcNow.Add(CacheDuration);
-    }
+    private static void Cache(ApiRegion region, TimeSpan duration, int generation)
+        => Volatile.Write(ref _cachedRegion, new CachedRegion(region, DateTimeOffset.UtcNow.Add(duration), generation));
 }
 
 public readonly record struct ApiRegion(string Country, bool IsChina, bool IsFallback);

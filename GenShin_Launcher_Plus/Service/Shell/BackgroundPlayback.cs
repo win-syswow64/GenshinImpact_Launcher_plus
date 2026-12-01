@@ -71,6 +71,7 @@ public sealed class BackgroundPlaybackState
 
     private int _volume = DefaultVolume;
     private bool _isMuted = true;
+    private bool _resourceSuspended;
 
     public bool HasVideo { get; private set; }
     public bool IsPlaying { get; private set; }
@@ -125,6 +126,13 @@ public sealed class BackgroundPlaybackState
         else Play();
     }
 
+    internal void SetResourceSuspended(bool suspended)
+    {
+        if (_resourceSuspended == suspended) return;
+        _resourceSuspended = suspended;
+        Raise();
+    }
+
     /// <summary>Sets the volume; out-of-range values are clamped, not rejected silently.</summary>
     public int SetVolume(int value)
     {
@@ -158,6 +166,7 @@ public sealed class BackgroundPlaybackState
         {
             if (!HasVideo) return "当前使用静态背景。";
             if (LastError is not null) return LastError;
+            if (_resourceSuspended && IsPlaying) return "游戏运行中，背景视频已暂停。";
             string state = IsPlaying ? "播放中" : "已暂停";
             return IsMuted ? $"{state} · 已静音" : $"{state} · 音量 {_volume}%";
         }

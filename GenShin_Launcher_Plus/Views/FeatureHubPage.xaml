@@ -1,6 +1,7 @@
 ﻿<UserControl x:Class="GenShin_Launcher_Plus.Views.FeatureHubPage"
  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
- xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml" FontFamily="{StaticResource DefaultFont}" Background="{StaticResource AppSurfaceBrush}">
     <!--
         Feature catalogue, drawn as floating glass cards over the key art so it
         matches the home screen. Availability is carried by the status chip;
@@ -16,7 +17,7 @@
             <Setter Property="Margin" Value="0,0,14,14"/>
         </Style>
 
-        <Style x:Key="FilterPill" TargetType="Button">
+        <Style x:Key="FilterPill" TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="Foreground" Value="{StaticResource TextFillSecondaryBrush}"/>
             <Setter Property="BorderBrush" Value="{StaticResource ControlStrokeBrush}"/>
@@ -25,17 +26,6 @@
             <Setter Property="Margin" Value="0,0,8,0"/>
             <Setter Property="FontSize" Value="12"/>
             <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{StaticResource ControlCornerRadius}"
-                                Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
             <Style.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
                     <Setter Property="Background" Value="{StaticResource SubtleFillHoverBrush}"/>
@@ -57,11 +47,11 @@
     </UserControl.Resources>
 
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-        <StackPanel Margin="30,18,30,32" MaxWidth="1320">
+        <StackPanel Margin="28,22,28,28" MaxWidth="1320" HorizontalAlignment="Left">
 
             <!-- Header -->
             <TextBlock Text="{Binding CatalogEyebrow}" Style="{StaticResource EyebrowText}"/>
-            <TextBlock Text="{Binding Title}" Foreground="White" FontSize="28" FontWeight="SemiBold" Margin="0,6,0,8"/>
+            <TextBlock Text="{Binding Title}" Foreground="{DynamicResource TextFillBrush}" FontSize="24" FontWeight="SemiBold" Margin="0,4,0,6"/>
             <TextBlock Text="{Binding Description}" Foreground="{StaticResource TextFillSecondaryBrush}"
                        TextWrapping="Wrap" MaxWidth="780" HorizontalAlignment="Left"/>
 
@@ -92,30 +82,30 @@
                 <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                 <ItemsControl.ItemTemplate>
                     <DataTemplate>
-                        <Button Content="{Binding Name}"
+                        <ui:Button Content="{Binding Name}"
                                 Command="{Binding DataContext.SetStatusFilterCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                 CommandParameter="{Binding Name}">
-                            <Button.Style>
-                                <Style TargetType="Button" BasedOn="{StaticResource FilterPill}">
+                            <ui:Button.Style>
+                                <Style TargetType="ui:Button" BasedOn="{StaticResource FilterPill}">
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding IsSelected}" Value="True">
                                             <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
                                             <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
-                                            <Setter Property="Foreground" Value="White"/>
+                                            <Setter Property="Foreground" Value="{DynamicResource TextFillBrush}"/>
                                         </DataTrigger>
                                     </Style.Triggers>
                                 </Style>
-                            </Button.Style>
-                        </Button>
+                            </ui:Button.Style>
+                        </ui:Button>
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
 
             <!-- Notice about planned features -->
-            <Border Visibility="{Binding HasPlannedItems, Converter={StaticResource BoolToVis}}" Background="{StaticResource GlassPanelBrush}" BorderBrush="#66FFCB57" BorderThickness="1"
+            <Border Visibility="{Binding HasPlannedItems, Converter={StaticResource BoolToVis}}" Background="{StaticResource GlassPanelBrush}" BorderBrush="{DynamicResource WarningStrokeBrush}" BorderThickness="1"
                     CornerRadius="{StaticResource CardCornerRadius}" Padding="16,13" Margin="0,0,0,16">
                 <StackPanel Orientation="Horizontal">
-                    <TextBlock Text="&#xE946;" FontFamily="{StaticResource IconFont}" FontSize="15" Foreground="#FFCB57"
+                    <TextBlock Text="&#xE946;" FontFamily="{StaticResource IconFont}" FontSize="15" Foreground="{DynamicResource WarningTextBrush}"
                                VerticalAlignment="Center" Margin="0,0,11,0"/>
                     <TextBlock Text="{Binding PlannedNoticeText}"
                                Foreground="{StaticResource TextFillSecondaryBrush}" TextWrapping="Wrap" VerticalAlignment="Center"/>
@@ -123,10 +113,10 @@
             </Border>
 
             <!-- Empty result -->
-            <Border Background="#33FFCB57" BorderBrush="#66FFCB57" BorderThickness="1"
+            <Border Background="{DynamicResource WarningSurfaceBrush}" BorderBrush="{DynamicResource WarningStrokeBrush}" BorderThickness="1"
                     CornerRadius="{StaticResource CardCornerRadius}" Padding="16,13" Margin="0,0,0,20"
                     Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVis}}">
-                <TextBlock Text="{Binding EmptyResultText}" Foreground="#FFCB57"/>
+                <TextBlock Text="{Binding EmptyResultText}" Foreground="{DynamicResource WarningTextBrush}"/>
             </Border>
 
             <!-- Groups -->
@@ -136,7 +126,7 @@
                         <StackPanel Margin="0,0,0,14">
                             <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
                                 <Border Style="{StaticResource GroupMark}"/>
-                                <TextBlock Text="{Binding Title}" Foreground="White" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                <TextBlock Text="{Binding Title}" Foreground="{DynamicResource TextFillBrush}" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center"/>
                             </StackPanel>
                             <ItemsControl ItemsSource="{Binding Items}">
                                 <ItemsControl.ItemsPanel>
@@ -157,7 +147,7 @@
                                                         <TextBlock Text="{Binding Icon}" FontFamily="{StaticResource IconFont}" FontSize="16"
                                                                    Foreground="{DynamicResource AccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                                     </Border>
-                                                    <TextBlock Grid.Column="1" Text="{Binding Title}" Foreground="White" FontSize="13.5" FontWeight="SemiBold"
+                                                    <TextBlock Grid.Column="1" Text="{Binding Title}" Foreground="{DynamicResource TextFillBrush}" FontSize="13.5" FontWeight="SemiBold"
                                                                Margin="11,0,0,0" VerticalAlignment="Center" TextWrapping="Wrap"/>
                                                 </Grid>
                                                 <TextBlock Grid.Row="1" Text="{Binding Detail}" Foreground="{StaticResource TextFillSecondaryBrush}" FontSize="11.5"
@@ -168,20 +158,20 @@
                                                             Visibility="{Binding IsAvailable, Converter={StaticResource BoolToVis}, ConverterParameter=Invert}">
                                                         <Border.Style>
                                                             <Style TargetType="Border">
-                                                                <Setter Property="Background" Value="#33FFCB57"/>
-                                                                <Setter Property="BorderBrush" Value="#66FFCB57"/>
+                                                                <Setter Property="Background" Value="{DynamicResource WarningSurfaceBrush}"/>
+                                                                <Setter Property="BorderBrush" Value="{DynamicResource WarningStrokeBrush}"/>
                                                             </Style>
                                                         </Border.Style>
                                                         <TextBlock Text="{Binding Status}" FontSize="10.5" VerticalAlignment="Center">
                                                             <TextBlock.Style>
                                                                 <Style TargetType="TextBlock">
-                                                                    <Setter Property="Foreground" Value="#FFCB57"/>
+                                                                    <Setter Property="Foreground" Value="{DynamicResource WarningTextBrush}"/>
                                                                 </Style>
                                                             </TextBlock.Style>
                                                         </TextBlock>
                                                     </Border>
                                                     <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right">
-                                                        <Button Style="{StaticResource SecondaryButton}" Padding="13,6" FontSize="12"
+                                                        <ui:Button Style="{StaticResource SecondaryButton}" Padding="13,6" FontSize="12"
                                                                 Content="{Binding DataContext.OpenItemText, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                                 Command="{Binding DataContext.OpenCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                                 CommandParameter="{Binding}"
@@ -189,8 +179,8 @@
                                                                 ToolTip="{Binding Detail}"
                                                                 AutomationProperties.Name="{Binding Title}"/>
                                                         <!-- Planned cards keep a clearly non-functional action: the UI mock. -->
-                                                        <Button Style="{StaticResource SecondaryButton}" Padding="13,6" FontSize="12"
-                                                                Content="查看界面"
+                                                        <ui:Button Style="{StaticResource SecondaryButton}" Padding="13,6" FontSize="12"
+                                                                Content="查看界面" Margin="8,0,0,0"
                                                                 Command="{Binding DataContext.PreviewCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                                 CommandParameter="{Binding}"
                                                                 Visibility="{Binding IsAvailable, Converter={StaticResource BoolToVis}, ConverterParameter=Invert}"

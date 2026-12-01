@@ -15,10 +15,16 @@ internal sealed record GameInstallWorkerStatus(
     GameResourceVerificationResult? Verification, GameInstallTaskSnapshot? Task)
 {
     public static GameInstallWorkerStatus Capture(GameInstallService service, GameInstallCoordinator coordinator)
-        => new(service.State, service.StatusText, service.ProgressPercent, service.ErrorText,
+    {
+        var status = service.IsGameResourcePaused ? "游戏运行中，退出后自动恢复" : service.StatusText;
+        var task = coordinator.Tasks.LastOrDefault();
+        return new(service.State, status,
+            service.ProgressPercent, service.ErrorText,
             service.DownloadSpeedText, service.BytesProgressText, service.RemainingTimeText,
             service.ReuseSummary, service.LastVerification,
-            coordinator.Tasks.LastOrDefault());
+            task == null ? null : task with { Status = status, TransferDetail = service.TransferDetail,
+                IsWaitingForGame = service.IsGameResourcePaused });
+    }
 }
 
 public partial class GameInstallService

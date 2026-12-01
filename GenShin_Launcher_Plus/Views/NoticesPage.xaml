@@ -1,32 +1,33 @@
 ﻿<UserControl x:Class="GenShin_Launcher_Plus.Views.NoticesPage"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-             mc:Ignorable="d" d:DesignHeight="640" d:DesignWidth="980">
+             mc:Ignorable="d" d:DesignHeight="640" d:DesignWidth="980" FontFamily="{StaticResource DefaultFont}" Background="{StaticResource AppSurfaceBrush}">
     <Grid KeyDown="Page_KeyDown">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
-        <Border Grid.Row="0" Style="{StaticResource SubPageHeader}" Height="64">
+        <Border Grid.Row="0" Style="{StaticResource SubPageHeader}" Height="72">
             <StackPanel Orientation="Horizontal">
-                <Button Style="{StaticResource IconButton}" Width="36" Height="36" Content="&#xE72B;"
-                        Foreground="#D9FFFFFF" Command="{Binding BackCommand}" ToolTip="返回（Esc）"
+                <ui:Button Style="{StaticResource IconButton}" Width="36" Height="36" Content="&#xE72B;"
+                        Foreground="{DynamicResource TextFillSecondaryBrush}" Command="{Binding BackCommand}" ToolTip="返回（Esc）"
                         AutomationProperties.Name="返回"/>
                 <Border Width="36" Height="36" Background="{StaticResource ControlFillBrush}" CornerRadius="10" Margin="8,0,0,0">
                     <TextBlock Text="&#xE8F2;" FontFamily="{StaticResource IconFont}" FontSize="16"
                                Foreground="{DynamicResource AccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                 </Border>
-                <TextBlock Text="{Binding Title}" FontSize="16" FontWeight="SemiBold"
+                <TextBlock Text="{Binding Title}" FontSize="22" FontWeight="SemiBold"
                            Foreground="{StaticResource TextFillBrush}" VerticalAlignment="Center" Margin="12,0,0,0"/>
             </StackPanel>
         </Border>
 
-        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Margin="24,18">
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Margin="32,16,32,24">
             <StackPanel>
-                <TextBlock Text="{Binding Description}" Foreground="#BFFFFFFF" TextWrapping="Wrap" Margin="0,0,0,16"/>
+                <TextBlock Text="{Binding Description}" Foreground="{DynamicResource TextFillSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,16"/>
 
                 <Border Style="{StaticResource GlassCardBorder}" Margin="0,0,0,14">
                     <StackPanel>
@@ -47,15 +48,15 @@
                                 <ComboBox Style="{StaticResource DarkComboBox}" ItemsSource="{Binding Categories}"
                                           SelectedItem="{Binding SelectedCategory}" DisplayMemberPath="DisplayName" Height="36"/>
                             </StackPanel>
-                            <Button Grid.Column="2" Content="刷新公告" Style="{StaticResource PrimaryButton}"
+                            <ui:Button Grid.Column="2" Content="刷新公告" Style="{StaticResource PrimaryButton}"
                                     Command="{Binding RefreshCommand}" Padding="18,9" VerticalAlignment="Bottom"/>
                         </Grid>
                         <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
-                            <CheckBox Content="游戏资讯开关" IsChecked="{Binding ShowGameNews, Mode=TwoWay}"
-                                      Foreground="{StaticResource TextFillBrush}" VerticalAlignment="Center"/>
-                            <CheckBox Content="只显示未读" IsChecked="{Binding UnreadOnly, Mode=TwoWay}"
-                                      Foreground="{StaticResource TextFillBrush}" VerticalAlignment="Center" Margin="24,0,0,0"/>
-                            <Button Content="全部标记为已读" Style="{StaticResource SecondaryButton}"
+                            <ui:ToggleSwitch Content="游戏资讯开关" IsChecked="{Binding ShowGameNews, Mode=TwoWay}"
+                                      Foreground="{StaticResource TextFillBrush}" VerticalAlignment="Center" Style="{StaticResource ToggleSwitch}"/>
+                            <ui:ToggleSwitch Content="只显示未读" IsChecked="{Binding UnreadOnly, Mode=TwoWay}"
+                                      Foreground="{StaticResource TextFillBrush}" VerticalAlignment="Center" Margin="24,0,0,0" Style="{StaticResource ToggleSwitch}"/>
+                            <ui:Button Content="全部标记为已读" Style="{StaticResource SecondaryButton}"
                                     Command="{Binding MarkAllReadCommand}" Padding="13,6" Margin="24,0,0,0"/>
                             <TextBlock Text="{Binding UnreadText}" Foreground="{DynamicResource AccentBrush}"
                                        VerticalAlignment="Center" Margin="16,0,0,0"/>
@@ -65,14 +66,14 @@
 
                 <Border Style="{StaticResource GlassCardBorder}" Margin="0,0,0,14">
                     <StackPanel>
-                        <TextBlock Text="官方内容" Foreground="White" FontSize="16" FontWeight="SemiBold"/>
+                        <TextBlock Text="官方内容" Foreground="{DynamicResource TextFillBrush}" FontSize="16" FontWeight="SemiBold"/>
                         <TextBlock Text="{Binding ScopeText}" Foreground="{StaticResource TextFillSecondaryBrush}"
                                    TextWrapping="Wrap" Margin="0,6,0,12"/>
                         <ItemsControl ItemsSource="{Binding Items}" Visibility="{Binding HasItems, Converter={StaticResource BoolToVis}}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
                                     <Border Background="{StaticResource SubtleFillHoverBrush}" BorderBrush="{StaticResource ControlStrokeDividerBrush}"
-                                            BorderThickness="1" CornerRadius="8" Padding="12,10" Margin="0,0,0,8">
+                                            BorderThickness="1" CornerRadius="{StaticResource CardCornerRadius}" Padding="12,10" Margin="0,0,0,8">
                                         <Grid>
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="*"/>
@@ -84,14 +85,14 @@
                                                     <Border Background="{DynamicResource AccentTintBrush}" CornerRadius="4" Padding="7,2">
                                                         <TextBlock Text="{Binding Category}" Foreground="{DynamicResource AccentBrush}" FontSize="11"/>
                                                     </Border>
-                                                    <TextBlock Text="{Binding Title}" Foreground="White" FontSize="14" TextTrimming="CharacterEllipsis"
+                                                    <TextBlock Text="{Binding Title}" Foreground="{DynamicResource TextFillBrush}" FontSize="14" TextTrimming="CharacterEllipsis"
                                                                VerticalAlignment="Center" Margin="10,0,0,0"/>
                                                 </StackPanel>
                                                 <TextBlock Text="{Binding Date}" Foreground="{StaticResource TextFillTertiaryBrush}" FontSize="11" Margin="0,6,0,0"/>
                                             </StackPanel>
                                             <TextBlock Grid.Column="1" Text="{Binding ReadText}" Foreground="{StaticResource TextFillTertiaryBrush}"
                                                        VerticalAlignment="Center" Margin="14,0,16,0"/>
-                                            <Button Grid.Column="2" Content="打开公告" Style="{StaticResource SecondaryButton}" Padding="13,6"
+                                            <ui:Button Grid.Column="2" Content="打开公告" Style="{StaticResource SecondaryButton}" Padding="13,6"
                                                     Command="{Binding DataContext.OpenNoticeCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                     CommandParameter="{Binding}"/>
                                         </Grid>
@@ -104,11 +105,11 @@
                     </StackPanel>
                 </Border>
 
-                <Border Background="{StaticResource ControlFillBrush}" BorderBrush="#3DFFFFFF" BorderThickness="1" CornerRadius="12"
+                <Border Background="{StaticResource ControlFillBrush}" BorderBrush="{DynamicResource PanelStrokeBrush}" BorderThickness="1" CornerRadius="12"
                         Padding="15,13" Margin="0,0,0,16">
                     <StackPanel>
                         <TextBlock Text="{Binding StatusText}" Foreground="{DynamicResource AccentBrush}" TextWrapping="Wrap"/>
-                        <TextBlock Text="{Binding ErrorText}" Foreground="#FFFF7185" TextWrapping="Wrap" Margin="0,5,0,0"/>
+                        <TextBlock Text="{Binding ErrorText}" Foreground="{DynamicResource SystemFillCriticalBrush}" TextWrapping="Wrap" Margin="0,5,0,0"/>
                         <TextBlock Text="{Binding CurrentGameBiz}" Foreground="{StaticResource TextFillTertiaryBrush}" FontSize="11" Margin="0,8,0,0"/>
                     </StackPanel>
                 </Border>

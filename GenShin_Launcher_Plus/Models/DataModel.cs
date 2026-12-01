@@ -322,7 +322,10 @@ namespace GenShin_Launcher_Plus.Core
         }
 
         public bool GetEnableDX12(string gameBiz)
-            => bool.TryParse(parser.GetSetting(gameBiz, "EnableDX12", 0), out var enabled) && enabled;
+            => GetDX12Preference(gameBiz) == true;
+
+        public bool? GetDX12Preference(string gameBiz)
+            => bool.TryParse(parser.GetSetting(gameBiz, "EnableDX12", 0), out var enabled) ? enabled : null;
 
         public void SetEnableDX12(string gameBiz, bool value)
         {

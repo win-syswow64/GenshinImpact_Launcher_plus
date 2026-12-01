@@ -332,3 +332,6 @@ ASALocalRun/
 Compare-Folders.ps1
 
 docs/
+
+/Tests/
+/Tools/

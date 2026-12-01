@@ -10,17 +10,19 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using GenShin_Launcher_Plus.ThirdParty.SnapHPatch;
+using GenShin_Launcher_Plus.Service.Runtime;
 using SharpCompress.Archives;
 
 namespace GenShin_Launcher_Plus.Service;
 
 internal static class ArchiveInstallService
 {
-    public static async Task ExtractAsync(IEnumerable<string> packages, string root, CancellationToken ct)
+    public static async Task ExtractAsync(IEnumerable<string> packages, string root, CancellationToken ct, bool applyDiff = true)
     {
         var groups = packages.GroupBy(path => Regex.Replace(path, @"(?i)(\.zip|\.7z)\.\d+$", "$1"));
         foreach (var group in groups)
         {
+            await ResourceWork.WaitAsync(ct).ConfigureAwait(false);
             var ordered = group.OrderBy(GetSegmentNumber).ThenBy(path => path, StringComparer.OrdinalIgnoreCase).ToArray();
             var first = ordered[0];
             if (IsTarPackage(first))
@@ -34,7 +36,8 @@ internal static class ArchiveInstallService
                 continue;
             }
             using var input = new SegmentedReadStream(ordered);
-            using var archive = new ZipArchive(input, ZipArchiveMode.Read);
+            using var gatedInput = new ResourceWorkStream(input, ct);
+            using var archive = new ZipArchive(gatedInput, ZipArchiveMode.Read);
             // Validate every destination before changing any file in this archive.
             var entries = archive.Entries.Select(entry =>
             {
@@ -46,7 +49,7 @@ internal static class ArchiveInstallService
             }).ToList();
             foreach (var (entry, destination) in entries)
             {
-                ct.ThrowIfCancellationRequested();
+                await ResourceWork.WaitAsync(ct).ConfigureAwait(false);
                 if (string.IsNullOrEmpty(entry.Name)) { Directory.CreateDirectory(destination); continue; }
                 Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
                 var temporary = destination + "." + Guid.NewGuid().ToString("N") + ".extract";
@@ -55,7 +58,7 @@ internal static class ArchiveInstallService
                     await using (var output = File.Create(temporary))
                     await using (var source = entry.Open())
                     {
-                        await source.CopyToAsync(output, ct);
+                        await ResourceWork.CopyAsync(source, output, ct).ConfigureAwait(false);
                         if (output.Length != entry.Length) throw new InvalidDataException("Incomplete archive entry.");
                     }
                     File.Move(temporary, destination, true);
@@ -63,7 +66,7 @@ internal static class ArchiveInstallService
                 finally { if (File.Exists(temporary)) File.Delete(temporary); }
             }
         }
-        await ApplyCompressedPackageDiffFilesAsync(root, ct);
+        if (applyDiff) await ApplyCompressedPackageDiffFilesAsync(root, ct).ConfigureAwait(false);
     }
 
     private static bool IsSevenZipPackage(string path)
@@ -79,7 +82,8 @@ internal static class ArchiveInstallService
     private static async Task ExtractSevenZipAsync(string[] packages, string root, CancellationToken ct)
     {
         using var input = new SegmentedReadStream(packages);
-        using var archive = ArchiveFactory.OpenArchive(input);
+        using var gatedInput = new ResourceWorkStream(input, ct);
+        using var archive = ArchiveFactory.OpenArchive(gatedInput);
         var entries = archive.Entries.ToList();
         var destinations = entries.Select(entry =>
         {
@@ -91,7 +95,7 @@ internal static class ArchiveInstallService
 
         foreach (var (entry, destination) in destinations)
         {
-            ct.ThrowIfCancellationRequested();
+            await ResourceWork.WaitAsync(ct).ConfigureAwait(false);
             if (entry.IsDirectory)
             {
                 Directory.CreateDirectory(destination);
@@ -105,7 +109,7 @@ internal static class ArchiveInstallService
                 await using (var output = File.Create(temporary))
                 await using (var source = entry.OpenEntryStream())
                 {
-                    await source.CopyToAsync(output, ct);
+                    await ResourceWork.CopyAsync(source, output, ct).ConfigureAwait(false);
                     await output.FlushAsync(ct);
                 }
                 File.Move(temporary, destination, true);
@@ -125,13 +129,15 @@ internal static class ArchiveInstallService
         await using Stream input = package.EndsWith(".gz", StringComparison.OrdinalIgnoreCase)
             ? new GZipStream(file, CompressionMode.Decompress)
             : file;
-        using var reader = new TarReader(input, leaveOpen: false);
+        using var gatedInput = new ResourceWorkStream(input, ct);
+        using var reader = new TarReader(gatedInput, leaveOpen: true);
         TarEntry? entry;
         while ((entry = reader.GetNextEntry()) is not null)
         {
-            ct.ThrowIfCancellationRequested();
+            await ResourceWork.WaitAsync(ct).ConfigureAwait(false);
             var destination = HoYoPlayApiService.ResolveSafeChildPath(root, entry.Name);
-            if (destination == null || entry.EntryType is TarEntryType.SymbolicLink or TarEntryType.HardLink)
+            if (destination == null || !CrossServerReuseService.IsSafePath(root, destination)
+                || entry.EntryType is TarEntryType.SymbolicLink or TarEntryType.HardLink)
                 throw new InvalidDataException($"Unsafe tar path: {entry.Name}");
             if (entry.EntryType == TarEntryType.Directory)
             {
@@ -148,7 +154,7 @@ internal static class ArchiveInstallService
                 await using (var output = File.Create(temporary))
                 {
                     if (entry.DataStream != null)
-                        await entry.DataStream.CopyToAsync(output, ct);
+                        await ResourceWork.CopyAsync(entry.DataStream, output, ct).ConfigureAwait(false);
                     await output.FlushAsync(ct);
                     output.Flush(true);
                 }
@@ -230,7 +236,14 @@ internal static class ArchiveInstallService
         var source = HoYoPlayApiService.ResolveSafeChildPath(root, item.SourceFileName);
         var target = HoYoPlayApiService.ResolveSafeChildPath(root, item.TargetFileName);
         var patch = HoYoPlayApiService.ResolveSafeChildPath(root, item.PatchFileName);
-        if (source == null || target == null || patch == null || !File.Exists(source) || !File.Exists(patch))
+        if (source == null || target == null || patch == null ||
+            !CrossServerReuseService.IsSafePath(root, source) || !CrossServerReuseService.IsSafePath(root, target) ||
+            !CrossServerReuseService.IsSafePath(root, patch))
+            throw new InvalidDataException("Compressed package diff path is invalid.");
+        if (item.TargetFileSize is long size && FileHashing.IsMd5(item.TargetFileMd5)
+            && await FileHashing.MatchesAsync(target, size, item.TargetFileMd5, ct).ConfigureAwait(false))
+            return;
+        if (!File.Exists(source) || !File.Exists(patch))
             throw new FileNotFoundException($"Compressed package diff input is missing: {item.SourceFileName}");
         if (item.SourceFileSize.HasValue &&
             !await FileHashing.MatchesAsync(source, item.SourceFileSize.Value, item.SourceFileMd5, ct))
@@ -247,7 +260,13 @@ internal static class ArchiveInstallService
             using (var patchStream = File.OpenRead(patch))
             using (var targetStream = File.Create(temporary))
             {
-                if (!HPatch.PatchZstandard(sourceStream.SafeFileHandle, patchStream.SafeFileHandle, targetStream.SafeFileHandle))
+                using var gatedSource = new ResourceWorkStream(sourceStream, ct);
+                using var gatedPatch = new ResourceWorkStream(patchStream, ct);
+                using var gatedTarget = new ResourceWorkStream(targetStream, ct);
+                bool patched = await Task.Run(() => HPatch.PatchZstandard(gatedSource, gatedPatch, gatedTarget, item.TargetFileSize), ct)
+                    .ConfigureAwait(false);
+                ct.ThrowIfCancellationRequested();
+                if (!patched)
                     throw new InvalidDataException($"Failed to apply compressed package diff: {item.TargetFileName}");
                 targetStream.Flush(true);
             }

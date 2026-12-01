@@ -22,6 +22,14 @@ public interface IUpdateBlobSource
 public sealed class HttpBlobSource : IUpdateBlobSource
 {
     private static readonly HttpClient Client = new() { Timeout = TimeSpan.FromMinutes(30) };
+    private readonly HttpClient _client;
+    private readonly TimeSpan _readTimeout;
+
+    public HttpBlobSource(HttpClient? client = null, TimeSpan? readTimeout = null)
+    {
+        _client = client ?? Client;
+        _readTimeout = readTimeout ?? TimeSpan.FromSeconds(45);
+    }
 
     public async Task<bool> FetchAsync(
         string url,
@@ -29,27 +37,59 @@ public sealed class HttpBlobSource : IUpdateBlobSource
         Action<long, long>? progress = null,
         CancellationToken cancellationToken = default)
     {
-        using var response = await Client
-            .GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
-            .ConfigureAwait(false);
-        if (!response.IsSuccessStatusCode) return false;
-
-        long total = response.Content.Headers.ContentLength ?? 0;
-        long done = 0;
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(destinationPath))!);
-        await using (var target = new FileStream(destinationPath, FileMode.Create, FileAccess.Write, FileShare.None))
-        await using (var source = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false))
+        string partial = destinationPath + ".part";
+        try
         {
-            var buffer = new byte[81920];
-            int read;
-            while ((read = await source.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) > 0)
+            for (int attempt = 0; attempt < 3; attempt++)
             {
-                await target.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
-                done += read;
-                progress?.Invoke(done, total);
+                try
+                {
+                    await Runtime.ResourceWork.WaitAsync(cancellationToken).ConfigureAwait(false);
+                    using var response = await _client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
+                        .ConfigureAwait(false);
+                    if (!response.IsSuccessStatusCode)
+                    {
+                        if ((int)response.StatusCode < 500 && (int)response.StatusCode != 429) return false;
+                        response.EnsureSuccessStatusCode();
+                    }
+                    long total = response.Content.Headers.ContentLength ?? 0;
+                    long done = 0;
+                    progress?.Invoke(0, total);
+                    using var readDeadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                    readDeadline.CancelAfter(_readTimeout);
+                    await using (var target = new FileStream(partial, FileMode.Create, FileAccess.Write, FileShare.None))
+                    await using (var source = await response.Content.ReadAsStreamAsync(readDeadline.Token).ConfigureAwait(false))
+                    {
+                        var buffer = new byte[81920];
+                        while (true)
+                        {
+                            await Runtime.ResourceWork.WaitAsync(cancellationToken).ConfigureAwait(false);
+                            readDeadline.CancelAfter(_readTimeout);
+                            int read = await source.ReadAsync(buffer, readDeadline.Token).ConfigureAwait(false);
+                            readDeadline.CancelAfter(Timeout.InfiniteTimeSpan);
+                            readDeadline.Token.ThrowIfCancellationRequested();
+                            if (read == 0) break;
+                            await target.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
+                            done += read;
+                            progress?.Invoke(done, total);
+                        }
+                    }
+                    if (total > 0 && done != total) throw new IOException("更新下载不完整。");
+                    cancellationToken.ThrowIfCancellationRequested();
+                    File.Move(partial, destinationPath, true);
+                    return true;
+                }
+                catch (Exception ex) when (ex is HttpRequestException or IOException or OperationCanceledException
+                    && !cancellationToken.IsCancellationRequested)
+                {
+                    if (attempt == 2) throw;
+                    await Task.Delay(TimeSpan.FromMilliseconds(300 * (attempt + 1)), cancellationToken).ConfigureAwait(false);
+                }
             }
+            return false;
         }
-        return true;
+        finally { if (File.Exists(partial)) File.Delete(partial); }
     }
 }
 
@@ -114,6 +154,7 @@ public sealed class UpdateStagingService
 
             long total = plan.DownloadBytes;
             long done = 0;
+            ProgressChanged?.Invoke(0, total);
             var staged = new List<string>();
 
             // Files whose content already exists in the installation are copied
@@ -126,7 +167,9 @@ public sealed class UpdateStagingService
                     return await FailAsync(stagingDirectory, $"暂存路径不安全：{file.RelativePath}。").ConfigureAwait(false);
 
                 Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-                File.Copy(file.LocalSourcePath, target, true);
+                await using (var source = File.OpenRead(file.LocalSourcePath))
+                await using (var destination = File.Create(target))
+                    await Runtime.ResourceWork.CopyAsync(source, destination, cancellationToken).ConfigureAwait(false);
                 var (ok, _) = await UpdateHashes.VerifyFileAsync(target, file.Size, file.Hash, cancellationToken)
                     .ConfigureAwait(false);
                 if (!ok)
@@ -145,7 +188,10 @@ public sealed class UpdateStagingService
                 if (!await IsBlobUsableAsync(blobPath, file, cancellationToken).ConfigureAwait(false))
                 {
                     if (File.Exists(blobPath)) File.Delete(blobPath);
-                    bool fetched = await _source.FetchAsync(file.Url, blobPath, null, cancellationToken).ConfigureAwait(false);
+                    bool fetched = await _source.FetchAsync(file.Url, blobPath,
+                        (bytes, _) => ProgressChanged?.Invoke(done + Math.Min(bytes,
+                            file.Compressed && file.CompressedSize > 0 ? file.CompressedSize : file.Size), total),
+                        cancellationToken).ConfigureAwait(false);
                     if (!fetched)
                         return await FailAsync(stagingDirectory, $"无法下载更新文件：{file.RelativePath}。").ConfigureAwait(false);
                     if (!await IsBlobUsableAsync(blobPath, file, cancellationToken).ConfigureAwait(false))
@@ -155,23 +201,37 @@ public sealed class UpdateStagingService
                 Directory.CreateDirectory(Path.GetDirectoryName(target)!);
                 if (file.Compressed)
                 {
-                    await using var input = File.OpenRead(blobPath);
-                    await using var zstd = new DecompressionStream(input);
-                    await using var output = new FileStream(target, FileMode.Create, FileAccess.Write, FileShare.None);
-                    await zstd.CopyToAsync(output, cancellationToken).ConfigureAwait(false);
+                    try
+                    {
+                        await using var input = File.OpenRead(blobPath);
+                        await using var zstd = new DecompressionStream(input);
+                        await using var output = new FileStream(target, FileMode.Create, FileAccess.Write, FileShare.None);
+                        await Runtime.ResourceWork.CopyAsync(zstd, output, cancellationToken).ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException) { throw; }
+                    catch
+                    {
+                        File.Delete(blobPath);
+                        throw;
+                    }
                 }
                 else
                 {
-                    File.Copy(blobPath, target, true);
+                    await using var source = File.OpenRead(blobPath);
+                    await using var destination = File.Create(target);
+                    await Runtime.ResourceWork.CopyAsync(source, destination, cancellationToken).ConfigureAwait(false);
                 }
 
                 var (ok, _) = await UpdateHashes.VerifyFileAsync(target, file.Size, file.Hash, cancellationToken)
                     .ConfigureAwait(false);
                 if (!ok)
+                {
+                    File.Delete(blobPath);
                     return await FailAsync(stagingDirectory, $"暂存文件校验失败：{file.RelativePath}。").ConfigureAwait(false);
+                }
 
                 staged.Add(file.RelativePath);
-                done += file.Size;
+                done += file.Compressed && file.CompressedSize > 0 ? file.CompressedSize : file.Size;
                 ProgressChanged?.Invoke(done, total);
             }
 
@@ -182,7 +242,7 @@ public sealed class UpdateStagingService
         catch (OperationCanceledException)
         {
             TryDelete(stagingDirectory);
-            return new UpdateStageResult(false, UpdatePhase.Failed, "更新已取消，原版本未改动。");
+            return new UpdateStageResult(false, UpdatePhase.Canceled, "更新已取消，可以重新下载。");
         }
         catch (Exception ex)
         {
@@ -201,8 +261,13 @@ public sealed class UpdateStagingService
     {
         if (!File.Exists(blobPath)) return false;
         long length = new FileInfo(blobPath).Length;
+        if (!file.Compressed)
+        {
+            var (valid, _) = await UpdateHashes.VerifyFileAsync(blobPath, file.Size, file.Hash, cancellationToken)
+                .ConfigureAwait(false);
+            return valid && length == file.Size;
+        }
         if (length <= 0) return false;
-        if (!file.Compressed) return true;
         if (file.CompressedSize > 0 && length != file.CompressedSize) return false;
         if (string.IsNullOrWhiteSpace(file.CompressedHash)) return true;
         var (ok, _) = await UpdateHashes.VerifyFileAsync(blobPath, 0, file.CompressedHash!, cancellationToken)

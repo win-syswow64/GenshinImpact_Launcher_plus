@@ -1,68 +1,53 @@
 ﻿<UserControl x:Class="GenShin_Launcher_Plus.Views.ScreenshotsPage"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:GenShin_Launcher_Plus.Controls"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              mc:Ignorable="d"
-             d:DesignHeight="600" d:DesignWidth="900">
+             d:DesignHeight="600" d:DesignWidth="900" FontFamily="{StaticResource DefaultFont}" Background="{StaticResource AppSurfaceBrush}">
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
-        <Grid Grid.Row="0" Margin="24,12,24,0">
-            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                <TextBlock Text="游戏截图" Style="{StaticResource BodyText}"/>
-                <TextBlock Text="{Binding ItemCount}" Style="{StaticResource CaptionText}" Margin="14,0,0,0" VerticalAlignment="Center"/>
-                <TextBox x:Name="DateJumpTextBox" Visibility="Collapsed"/>
-            </StackPanel>
-            <WrapPanel Grid.Column="1" VerticalAlignment="Center">
-                <ToggleButton Content="多选" IsChecked="{Binding IsMultiSelect}" Margin="4,0" Padding="10,5" AutomationProperties.Name="截图多选">
-                    <ToggleButton.Style>
-                        <Style TargetType="ToggleButton">
-                            <Setter Property="Foreground" Value="{StaticResource TextFillBrush}"/>
-                            <Setter Property="Background" Value="{StaticResource ControlFillBrush}"/>
-                            <Setter Property="BorderBrush" Value="{StaticResource PanelStrokeBrush}"/>
-                            <Setter Property="BorderThickness" Value="1"/>
-                            <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ToggleButton">
-                                <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="4" Padding="{TemplateBinding Padding}">
-                                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                </Border>
-                            </ControlTemplate></Setter.Value></Setter>
-                            <Style.Triggers><Trigger Property="IsChecked" Value="True"><Setter Property="Background" Value="{DynamicResource AccentBrush}"/><Setter Property="Foreground" Value="#FF111111"/></Trigger></Style.Triggers>
-                        </Style>
-                    </ToggleButton.Style>
-                </ToggleButton>
-                <Button Content="复制选中" Click="CopySelected_Click" Visibility="{Binding IsMultiSelect, Converter={StaticResource BoolToVis}}" Margin="4,0" Padding="10,5"/>
-                <Button Content="批量转换" Click="BatchConvert_Click" Margin="4,0" Padding="10,5" ToolTip="将选中图片转换为 PNG，保留原图"/>
-                <Button Content="管理截图文件夹" Click="OpenTools_Click" Margin="4,0" Padding="10,5"/>
-                <Button Style="{StaticResource IconButton}" Content="&#xE72C;" Click="Refresh_Click" ToolTip="刷新截图"/>
-            </WrapPanel>
-        </Grid>
+        <Border Grid.Row="0" Style="{StaticResource SubPageHeader}" Padding="28,14">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="游戏截图" Style="{StaticResource SubtitleText}"/>
+                        <TextBlock Text="{Binding ItemCount}" Style="{StaticResource CaptionText}" Margin="12,0,0,0" VerticalAlignment="Center"/>
+                        <TextBox x:Name="DateJumpTextBox" Visibility="Collapsed"/>
+                    </StackPanel>
+                    <TextBlock Text="{Binding FolderStatus}" Foreground="{DynamicResource TextFillTertiaryBrush}" FontSize="11.5" Margin="0,4,0,0"/>
+                </StackPanel>
+                <WrapPanel Grid.Column="1" VerticalAlignment="Center">
+                    <ToggleButton Style="{StaticResource FluentSegmentToggle}" Content="多选" IsChecked="{Binding IsMultiSelect}" Margin="0,0,6,0" Padding="12,5" AutomationProperties.Name="截图多选"/>
+                    <ui:Button Content="复制选中" Click="CopySelected_Click" Visibility="{Binding IsMultiSelect, Converter={StaticResource BoolToVis}}" Margin="0,0,6,0" Padding="12,5"/>
+                    <ui:Button Content="批量转换" Click="BatchConvert_Click" Margin="0,0,6,0" Padding="12,5" ToolTip="将选中图片转换为 PNG，保留原图"/>
+                    <ui:Button Content="管理截图文件夹" Click="OpenTools_Click" Margin="0,0,6,0" Padding="12,5"/>
+                    <ui:Button Style="{StaticResource IconButton}" Content="&#xE72C;" Click="Refresh_Click" ToolTip="刷新截图"/>
+                </WrapPanel>
+            </Grid>
+        </Border>
+
         <!-- Content area -->
         <Grid Grid.Row="1">
-            <!-- Loading indicator -->
-            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center"
-                        Visibility="{Binding IsLoading}">
-                <ProgressBar IsIndeterminate="True" Width="200" Height="4"
-                             Style="{DynamicResource AccentProgressBar}"/>
-                <TextBlock Text="{Binding LoadingText}" Foreground="#99FFFFFF"
-                           FontSize="13" HorizontalAlignment="Center" Margin="0,12,0,0"/>
+            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Visibility="{Binding IsLoading}">
+                <ProgressBar IsIndeterminate="True" Width="200" Height="4" Style="{DynamicResource AccentProgressBar}"/>
+                <TextBlock Text="{Binding LoadingText}" Foreground="{DynamicResource TextFillTertiaryBrush}" FontSize="13" HorizontalAlignment="Center" Margin="0,12,0,0"/>
             </StackPanel>
 
-            <!-- Empty state -->
-            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center"
-                        Visibility="{Binding IsEmpty}">
-                <TextBlock Text="&#xE8B9;" FontFamily="{StaticResource IconFont}"
-                           FontSize="48" Foreground="#3DFFFFFF" HorizontalAlignment="Center"/>
-                <TextBlock Text="{Binding EmptyText}" Foreground="#99FFFFFF"
-                           FontSize="14" HorizontalAlignment="Center" Margin="0,12,0,0"/>
+            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Visibility="{Binding IsEmpty}">
+                <TextBlock Text="&#xE8B9;" FontFamily="{StaticResource IconFont}" FontSize="48" Foreground="{DynamicResource PanelStrokeBrush}" HorizontalAlignment="Center"/>
+                <TextBlock Text="{Binding EmptyText}" Foreground="{DynamicResource TextFillTertiaryBrush}" FontSize="14" HorizontalAlignment="Center" Margin="0,12,0,0"/>
             </StackPanel>
-
-            <TextBlock Text="{Binding FolderStatus}" Foreground="#99FFFFFF" Margin="28,10,28,0"
-                       VerticalAlignment="Top" IsHitTestVisible="False"/>
 
             <!-- Timeline image list -->
             <ListBox x:Name="ImageListBox"
@@ -75,33 +60,26 @@
                      SelectionMode="Extended"
                      PreviewMouseMove="ImageListBox_PreviewMouseMove"
                      SelectionChanged="SelectionChanged"
-                     Margin="24,32,24,16" Padding="0" Background="Transparent" BorderThickness="0">
+                     Margin="28,16,28,20" Padding="0" Background="Transparent" BorderThickness="0">
                 <ListBox.ItemTemplate>
                     <DataTemplate>
-                        <StackPanel Margin="0,0,0,8">
-                            <!-- Day header -->
+                        <StackPanel Margin="0,0,0,10">
                             <Grid Margin="0,0,0,10">
                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                    <TextBlock Text="{Binding Date, StringFormat=yyyy-MM-dd}"
-                                               FontSize="14"
-                                               Foreground="White"/>
-                                    <TextBlock Text="{Binding CountText}"
-                                               FontSize="13" Foreground="#5CFFFFFF"
-                                               VerticalAlignment="Center" Margin="12,0,0,0"/>
+                                    <TextBlock Text="{Binding Date, StringFormat=yyyy-MM-dd}" FontSize="14.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillBrush}"/>
+                                    <TextBlock Text="{Binding CountText}" FontSize="12" Foreground="{DynamicResource TextFillTertiaryBrush}" VerticalAlignment="Center" Margin="10,0,0,0"/>
                                 </StackPanel>
                             </Grid>
-                            <!-- Image grid for this day -->
                             <ItemsControl ItemsSource="{Binding Items}" IsTabStop="False">
                                 <ItemsControl.ItemsPanel>
-                                    <ItemsPanelTemplate>
-                                        <WrapPanel/>
-                                    </ItemsPanelTemplate>
+                                    <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
                                 </ItemsControl.ItemsPanel>
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
-                                        <Border Width="206" Height="116" Margin="0,0,12,14"
-                                                CornerRadius="6" ClipToBounds="True"
-                                                Background="{StaticResource SubtleFillHoverBrush}"
+                                        <controls:RoundedClipBorder Width="206" Height="116" Margin="0,0,12,12"
+                                                CornerRadius="8" ClipToBounds="True"
+                                                Background="{StaticResource LayerFillCardBrush}"
+                                                BorderBrush="{StaticResource PanelStrokeBrush}" BorderThickness="1"
                                                 Cursor="Hand">
                                             <Border.Style>
                                                 <Style TargetType="Border">
@@ -109,26 +87,18 @@
                                                 </Style>
                                             </Border.Style>
                                             <Grid>
-                                                <Image Source="{Binding Thumbnail}"
-                                                       Stretch="UniformToFill"
-                                                       RenderOptions.BitmapScalingMode="HighQuality"/>
-                                                <!-- Time overlay -->
-                                                <Border VerticalAlignment="Bottom"
-                                                        Background="{StaticResource AppSurfaceBrush}" Padding="6,3">
-                                                    <TextBlock Text="{Binding SaveTime, StringFormat='HH:mm'}"
-                                                               FontSize="11" Foreground="#D9FFFFFF"/>
+                                                <Image Source="{Binding Thumbnail}" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/>
+                                                <!-- Subtle translucent time badge -->
+                                                <Border VerticalAlignment="Bottom" HorizontalAlignment="Right" Margin="6" CornerRadius="4"
+                                                        Background="#B8141414" Padding="6,2">
+                                                    <TextBlock Text="{Binding SaveTime, StringFormat='HH:mm'}" FontSize="10.5" Foreground="{DynamicResource TextFillBrush}"/>
                                                 </Border>
-                                                <!-- Placeholder -->
-                                                <TextBlock Text="&#xE8B9;"
-                                                           FontFamily="{StaticResource IconFont}"
-                                                           FontSize="28" Foreground="#26FFFFFF"
-                                                           HorizontalAlignment="Center"
-                                                           VerticalAlignment="Center"
-                                                           Visibility="{Binding PlaceholderVisible}"/>
+                                                <TextBlock Text="&#xE8B9;" FontFamily="{StaticResource IconFont}" FontSize="28" Foreground="{DynamicResource PanelStrokeBrush}"
+                                                           HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="{Binding PlaceholderVisible}"/>
                                                 <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}" HorizontalAlignment="Left" VerticalAlignment="Top"
                                                           Visibility="{Binding DataContext.IsMultiSelect, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVis}}" Margin="6" ToolTip="选择图片" Click="SelectionChanged"/>
                                             </Grid>
-                                        </Border>
+                                        </controls:RoundedClipBorder>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
@@ -138,45 +108,37 @@
             </ListBox>
 
             <!-- Fullscreen image overlay -->
-            <Border x:Name="ImageOverlay" Background="{StaticResource AppSurfaceBrush}"
-                    Visibility="Collapsed"
-                    Focusable="True"
-                    Cursor="Hand"
-                    MouseLeftButtonDown="ImageOverlay_Click"
-                    PreviewKeyDown="ImageOverlay_KeyDown">
+            <Border x:Name="ImageOverlay" Background="#F4141414" Visibility="Collapsed" Focusable="True" Cursor="Hand"
+                    MouseLeftButtonDown="ImageOverlay_Click" PreviewKeyDown="ImageOverlay_KeyDown">
                 <Grid>
-                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                    <StackPanel Grid.Row="0" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="40,10,40,8">
-                        <Button Content="上一张" Click="ViewerPrevious_Click" Margin="3" Padding="9,4"/>
-                        <Button Content="下一张" Click="ViewerNext_Click" Margin="3" Padding="9,4"/>
-                        <Button Content="－" Click="ViewerZoomOut_Click" Margin="3" Padding="9,4"/>
-                        <TextBlock x:Name="ZoomText" Text="100%" Foreground="White" VerticalAlignment="Center" Margin="8,0"/>
-                        <Button Content="＋" Click="ViewerZoomIn_Click" Margin="3" Padding="9,4"/>
-                        <Button Content="复制图片" Click="ViewerCopy_Click" Margin="3" Padding="9,4"/>
-                    </StackPanel>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+                    <Border Grid.Row="0" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="40,12,40,8"
+                            CornerRadius="18" Background="{StaticResource CapsuleSurfaceBrush}" BorderBrush="{StaticResource ControlStrokeBrush}" BorderThickness="1" Padding="8,4">
+                        <StackPanel Orientation="Horizontal">
+                            <ui:Button Content="上一张" Click="ViewerPrevious_Click" Appearance="Transparent" BorderThickness="0" MinHeight="28" Padding="10,4"/>
+                            <ui:Button Content="下一张" Click="ViewerNext_Click" Appearance="Transparent" BorderThickness="0" MinHeight="28" Padding="10,4"/>
+                            <ui:Button Content="－" Click="ViewerZoomOut_Click" Appearance="Transparent" BorderThickness="0" MinHeight="28" Padding="10,4"/>
+                            <TextBlock x:Name="ZoomText" Text="100%" Foreground="{DynamicResource TextFillBrush}" FontSize="12" VerticalAlignment="Center" Margin="8,0"/>
+                            <ui:Button Content="＋" Click="ViewerZoomIn_Click" Appearance="Transparent" BorderThickness="0" MinHeight="28" Padding="10,4"/>
+                            <ui:Button Content="复制图片" Click="ViewerCopy_Click" Appearance="Transparent" BorderThickness="0" MinHeight="28" Padding="10,4"/>
+                        </StackPanel>
+                    </Border>
                     <ScrollViewer x:Name="ViewerViewport" Grid.Row="1" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" Style="{StaticResource DarkScrollViewer}" Margin="16,0" ClipToBounds="True">
-                    <Image x:Name="OverlayImage"
-                           Stretch="Uniform"
-                           HorizontalAlignment="Center"
-                           VerticalAlignment="Center"
-                           MaxWidth="{Binding ViewportWidth, ElementName=ViewerViewport}"
-                           MaxHeight="{Binding ViewportHeight, ElementName=ViewerViewport}"
-                           Margin="0"/>
+                        <Image x:Name="OverlayImage" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"
+                               MaxWidth="{Binding ViewportWidth, ElementName=ViewerViewport}" MaxHeight="{Binding ViewportHeight, ElementName=ViewerViewport}" Margin="0"/>
                     </ScrollViewer>
-                    <!-- Close hint -->
-                    <Button x:Name="ViewerCloseButton" Content="&#xE8BB;" Style="{StaticResource IconButton}" Click="ViewerClose_Click"
-                            Width="32" Height="32" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,10,12,0"
-                            ToolTip="关闭图片预览" AutomationProperties.Name="关闭图片预览"/>
-                    <!-- File info -->
-                    <StackPanel x:Name="OverlayInfo" Grid.Row="2" VerticalAlignment="Bottom"
-                                HorizontalAlignment="Left" Margin="16,8,16,12"
-                                IsHitTestVisible="False">
-                        <TextBlock x:Name="OverlayFileName"
-                                   FontSize="13" Foreground="#D9FFFFFF"/>
-                        <TextBlock x:Name="OverlayFileDate"
-                                   FontSize="12" Foreground="#99FFFFFF" Margin="0,2,0,0"/>
-                        <TextBlock x:Name="OverlayMeta" FontSize="12" Foreground="#99FFFFFF" Margin="0,2,0,0"/>
-                        <TextBlock x:Name="OverlayStatus" FontSize="12" Foreground="#D9FFFFFF" Margin="0,2,0,0"/>
+                    <ui:Button x:Name="ViewerCloseButton" Content="&#xE8BB;" Style="{StaticResource IconButton}" Click="ViewerClose_Click"
+                               Width="34" Height="34" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,12,16,0"
+                               ToolTip="关闭图片预览" AutomationProperties.Name="关闭图片预览"/>
+                    <StackPanel x:Name="OverlayInfo" Grid.Row="2" VerticalAlignment="Bottom" HorizontalAlignment="Left" Margin="20,8,20,14" IsHitTestVisible="False">
+                        <TextBlock x:Name="OverlayFileName" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextFillBrush}"/>
+                        <TextBlock x:Name="OverlayFileDate" FontSize="12" Foreground="{DynamicResource TextFillTertiaryBrush}" Margin="0,2,0,0"/>
+                        <TextBlock x:Name="OverlayMeta" FontSize="12" Foreground="{DynamicResource TextFillTertiaryBrush}" Margin="0,2,0,0"/>
+                        <TextBlock x:Name="OverlayStatus" FontSize="12" Foreground="{DynamicResource TextFillSecondaryBrush}" Margin="0,2,0,0"/>
                     </StackPanel>
                 </Grid>
             </Border>

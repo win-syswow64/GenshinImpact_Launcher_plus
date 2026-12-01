@@ -32,6 +32,8 @@
 
   <ItemGroup>
     <None Update="THIRD-PARTY-NOTICES.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Update="ThirdParty/WpfUi/*.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Update="Images/ARTWORK-NOTICES.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>
@@ -47,6 +49,8 @@
 
   <ItemGroup>
     <Resource Include="ICON.ico" />
+    <Resource Include="Images\FluentHero.jpg" />
+    <Resource Include="Images\FluentBanner.jpg" />
   </ItemGroup>
 
   <ItemGroup>
@@ -64,6 +68,7 @@
     <PackageReference Include="LibVLCSharp.WPF" Version="3.8.5" />
     <PackageReference Include="VideoLAN.LibVLC.Windows" Version="3.0.20" />
     <PackageReference Include="SharpCompress" Version="0.50.4" />
+    <PackageReference Include="WPF-UI" Version="4.3.0" />
     <PackageReference Include="ZstdSharp.Port" Version="0.8.8" />
   </ItemGroup>
 
@@ -72,8 +77,7 @@
          The audited stream adapter in ThirdParty keeps this launcher on .NET 8. -->
     <PackageDownload Include="Starward.NativeLib" Version="[0.3.1]" />
     <None Update="ThirdParty/SnapHPatch/LICENSE" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-    <None Include="$(NuGetPackageRoot)starward.nativelib/0.3.1/runtimes/**/Snap.HPatch.dll"
-          Link="runtimes/%(RecursiveDir)%(Filename)%(Extension)" Visible="false">
+    <None Include="$(NuGetPackageRoot)starward.nativelib/0.3.1/runtimes/**/Snap.HPatch.dll" Link="runtimes/%(RecursiveDir)%(Filename)%(Extension)" Visible="false">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
     </None>

@@ -1,27 +1,119 @@
-<UserControl x:Class="GenShin_Launcher_Plus.Views.CommunityRecordsPage"
- xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
- <Grid>
-  <Grid.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#E52A426A" Offset="0"/><GradientStop Color="#EC252A32" Offset="1"/></LinearGradientBrush></Grid.Background>
-  <Grid.ColumnDefinitions><ColumnDefinition Width="260"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-  <Grid Margin="12,16,12,16"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-   <StackPanel>
-    <DockPanel Margin="0,0,0,16"><Border DockPanel.Dock="Left" Width="42" Height="42" CornerRadius="21" Background="#30FFFFFF" Margin="0,0,10,0"><TextBlock Text="&#xE77B;" FontFamily="{StaticResource IconFont}" FontSize="24" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><Button Content="登录" Style="{StaticResource SecondaryButton}" Command="{Binding BeginLoginCommand}" DockPanel.Dock="Left"/><Button Content="刷新" Style="{StaticResource SecondaryButton}" Command="{Binding RefreshCommand}" HorizontalAlignment="Right"/></DockPanel>
-    <Button x:Name="ImportCredentialsButton" Content="导入 stoken / Cookie" Style="{StaticResource SecondaryButton}" Command="{Binding ImportCredentialsCommand}" HorizontalAlignment="Stretch" Margin="0,0,0,12" AutomationProperties.Name="导入社区凭据"/>
-    <ComboBox ItemsSource="{Binding Accounts}" SelectedItem="{Binding SelectedAccount}" DropDownClosed="Account_DropDownClosed" DisplayMemberPath="DisplayName" Style="{StaticResource DarkComboBox}" Height="34" Margin="0,0,0,8" Visibility="{Binding HasAccounts, Converter={StaticResource BoolToVis}}" AutomationProperties.Name="社区账号"/>
-    <ComboBox ItemsSource="{Binding Roles}" SelectedItem="{Binding SelectedRole}" DropDownClosed="Account_DropDownClosed" DisplayMemberPath="Nickname" Style="{StaticResource DarkComboBox}" Height="34" Margin="0,0,0,8" Visibility="{Binding HasRoles, Converter={StaticResource BoolToVis}}" AutomationProperties.Name="社区游戏角色"/>
-    <Border Height="1" Background="#20FFFFFF"/>
-   </StackPanel>
-   <ListBox x:Name="RecordNavigation" Grid.Row="1" ItemsSource="{Binding Pages}" SelectedItem="{Binding SelectedPage}" SelectionChanged="Navigation_SelectionChanged" Background="Transparent" BorderThickness="0" Foreground="White" Margin="0,12,0,0" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-    <ListBox.ItemContainerStyle><Style TargetType="ListBoxItem"><Setter Property="HorizontalContentAlignment" Value="Stretch"/><Setter Property="Padding" Value="10,10"/><Setter Property="Margin" Value="0,2"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem"><Border x:Name="Surface" Background="Transparent" CornerRadius="4" Padding="{TemplateBinding Padding}"><Grid><Border x:Name="Indicator" Width="3" Height="16" HorizontalAlignment="Left" Background="{DynamicResource AccentBrush}" Visibility="Collapsed" Margin="-8,0,0,0"/><ContentPresenter/></Grid></Border><ControlTemplate.Triggers><Trigger Property="IsSelected" Value="True"><Setter TargetName="Surface" Property="Background" Value="#28FFFFFF"/><Setter TargetName="Indicator" Property="Visibility" Value="Visible"/></Trigger><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Surface" Property="Background" Value="#18FFFFFF"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style></ListBox.ItemContainerStyle>
-    <ListBox.ItemTemplate><DataTemplate><StackPanel Orientation="Horizontal"><TextBlock Text="{Binding Icon}" FontFamily="{StaticResource IconFont}" Foreground="{DynamicResource AccentBrush}" Margin="0,0,12,0"/><TextBlock Text="{Binding Name}"/></StackPanel></DataTemplate></ListBox.ItemTemplate>
-   </ListBox>
-   <StackPanel Grid.Row="2"><ComboBox ItemsSource="{Binding Regions}" SelectedItem="{Binding SelectedRegion}" Style="{StaticResource DarkComboBox}" Height="32"><ComboBox.ItemTemplate><DataTemplate><TextBlock><TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Text" Value="米游社"/><Style.Triggers><DataTrigger Binding="{Binding}" Value="Global"><Setter Property="Text" Value="HoYoLAB"/></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock></DataTemplate></ComboBox.ItemTemplate></ComboBox><Button Content="移除账号" Command="{Binding RemoveAccountCommand}" CommandParameter="{Binding SelectedAccount}" Style="{StaticResource SecondaryButton}" Margin="0,8,0,0" Visibility="{Binding HasAccounts, Converter={StaticResource BoolToVis}}"/></StackPanel>
-  </Grid>
-  <Grid Grid.Column="1" Margin="20,20,24,16"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-   <TextBlock Text="{Binding PageTitle}" Foreground="White" FontSize="20" FontWeight="SemiBold" Margin="0,0,0,16"/>
-   <ScrollViewer Grid.Row="1" Style="{StaticResource DarkScrollViewer}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><ItemsControl ItemsSource="{Binding Items}"><ItemsControl.ItemTemplate><DataTemplate><Border Background="#30303848" CornerRadius="8" Padding="16" Margin="0,0,0,10"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><StackPanel><TextBlock Text="{Binding Title}" Foreground="White" TextWrapping="Wrap"/><TextBlock Text="{Binding Period}" Foreground="#99FFFFFF" Margin="0,6,0,0"/></StackPanel><TextBlock Grid.Column="1" Text="{Binding Value}" Foreground="{DynamicResource AccentBrush}" FontSize="18" Margin="16,0,0,0"/></Grid></Border></DataTemplate></ItemsControl.ItemTemplate></ItemsControl></ScrollViewer>
-   <StackPanel Grid.Row="1" VerticalAlignment="Center" HorizontalAlignment="Center" IsHitTestVisible="False" Visibility="{Binding HasItems, Converter={StaticResource BoolToVis}, ConverterParameter=Invert}"><TextBlock Text="&#xE9CE;" FontFamily="{StaticResource IconFont}" FontSize="64" Foreground="#66FFFFFF" HorizontalAlignment="Center"/><TextBlock Text="没有数据" Foreground="#BBFFFFFF" FontSize="16" Margin="0,24,0,0" HorizontalAlignment="Center"/></StackPanel>
-   <StackPanel Grid.Row="2" Margin="0,10,0,0"><TextBlock Text="{Binding Status}" Foreground="#99FFFFFF" TextWrapping="Wrap"/><TextBlock Text="{Binding ErrorText}" Foreground="#FFFF9A9A" TextWrapping="Wrap"/></StackPanel>
-  </Grid>
- </Grid>
+﻿<UserControl x:Class="GenShin_Launcher_Plus.Views.CommunityRecordsPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+             FontFamily="{StaticResource DefaultFont}" Background="{StaticResource AppSurfaceBrush}">
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="244"/>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+
+        <!-- Left Community Profile & Record Navigation Pane -->
+        <Border Grid.Column="0" Background="#48141414" BorderBrush="{StaticResource ControlStrokeDividerBrush}" BorderThickness="0,0,1,0" Padding="16,20">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <StackPanel>
+                    <DockPanel Margin="0,0,0,12">
+                        <Border DockPanel.Dock="Left" Width="38" Height="38" CornerRadius="19" Background="{StaticResource ControlFillBrush}" Margin="0,0,10,0">
+                            <TextBlock Text="&#xE77B;" FontFamily="{StaticResource IconFont}" FontSize="19" Foreground="{DynamicResource TextFillBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ui:Button Content="刷新" Style="{StaticResource SecondaryButton}" Command="{Binding RefreshCommand}" DockPanel.Dock="Right" Padding="12,6" Margin="6,0,0,0"/>
+                        <ui:Button Content="登录" Style="{StaticResource PrimaryButton}" Command="{Binding BeginLoginCommand}" Padding="12,6"/>
+                    </DockPanel>
+                    <ui:Button x:Name="ImportCredentialsButton" Content="导入 stoken / Cookie" Style="{StaticResource SecondaryButton}" Command="{Binding ImportCredentialsCommand}" HorizontalAlignment="Stretch" Margin="0,0,0,10" AutomationProperties.Name="导入社区凭据"/>
+                    <ComboBox ItemsSource="{Binding Accounts}" SelectedItem="{Binding SelectedAccount}" DropDownClosed="Account_DropDownClosed" DisplayMemberPath="DisplayName" Style="{StaticResource DarkComboBox}" Height="34" Margin="0,0,0,8" Visibility="{Binding HasAccounts, Converter={StaticResource BoolToVis}}" AutomationProperties.Name="社区账号"/>
+                    <ComboBox ItemsSource="{Binding Roles}" SelectedItem="{Binding SelectedRole}" DropDownClosed="Account_DropDownClosed" DisplayMemberPath="Nickname" Style="{StaticResource DarkComboBox}" Height="34" Margin="0,0,0,10" Visibility="{Binding HasRoles, Converter={StaticResource BoolToVis}}" AutomationProperties.Name="社区游戏角色"/>
+                    <Border Height="1" Background="{StaticResource ControlStrokeDividerBrush}"/>
+                </StackPanel>
+
+                <ListBox x:Name="RecordNavigation" Grid.Row="1" ItemsSource="{Binding Pages}" SelectedItem="{Binding SelectedPage}" SelectionChanged="Navigation_SelectionChanged" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource TextFillBrush}" Margin="0,10,0,10" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                    <ListBox.ItemContainerStyle>
+                        <StaticResource ResourceKey="DarkListBoxItem"/>
+                    </ListBox.ItemContainerStyle>
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="{Binding Icon}" FontFamily="{StaticResource IconFont}" FontSize="15" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                <TextBlock Text="{Binding Name}" FontSize="13.5" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+
+                <StackPanel Grid.Row="2">
+                    <Border Height="1" Background="{StaticResource ControlStrokeDividerBrush}" Margin="0,0,0,10"/>
+                    <ComboBox ItemsSource="{Binding Regions}" SelectedItem="{Binding SelectedRegion}" Style="{StaticResource DarkComboBox}" Height="34">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate>
+                                <TextBlock>
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Text" Value="米游社"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding}" Value="Global">
+                                                    <Setter Property="Text" Value="HoYoLAB"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
+                    <ui:Button Content="移除账号" Command="{Binding RemoveAccountCommand}" CommandParameter="{Binding SelectedAccount}" Style="{StaticResource SecondaryButton}" Margin="0,8,0,0" Visibility="{Binding HasAccounts, Converter={StaticResource BoolToVis}}"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- Right Record Content Area -->
+        <Grid Grid.Column="1" Margin="28,22,28,22">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <TextBlock Text="{Binding PageTitle}" Foreground="{DynamicResource TextFillBrush}" FontSize="22" FontWeight="SemiBold" Margin="0,0,0,16"/>
+
+            <ScrollViewer Grid.Row="1" Style="{StaticResource DarkScrollViewer}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <ItemsControl ItemsSource="{Binding Items}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border Background="{DynamicResource GlassPanelBrush}" BorderBrush="{StaticResource PanelStrokeBrush}" BorderThickness="1" CornerRadius="8" Padding="16,14" Margin="0,0,0,10">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding Title}" Foreground="{DynamicResource TextFillBrush}" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                        <TextBlock Text="{Binding Period}" Foreground="{DynamicResource TextFillTertiaryBrush}" FontSize="12" Margin="0,4,0,0"/>
+                                    </StackPanel>
+                                    <TextBlock Grid.Column="1" Text="{Binding Value}" Foreground="{DynamicResource AccentBrush}" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" Margin="16,0,0,0"/>
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+
+            <StackPanel Grid.Row="1" VerticalAlignment="Center" HorizontalAlignment="Center" IsHitTestVisible="False" Visibility="{Binding HasItems, Converter={StaticResource BoolToVis}, ConverterParameter=Invert}">
+                <Border Width="64" Height="64" CornerRadius="32" Background="{StaticResource ControlFillBrush}" HorizontalAlignment="Center">
+                    <TextBlock Text="&#xE9CE;" FontFamily="{StaticResource IconFont}" FontSize="30" Foreground="{DynamicResource TextFillTertiaryBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                </Border>
+                <TextBlock Text="暂无战绩数据" Foreground="{DynamicResource TextFillSecondaryBrush}" FontSize="15" FontWeight="SemiBold" Margin="0,16,0,0" HorizontalAlignment="Center"/>
+            </StackPanel>
+
+            <StackPanel Grid.Row="2" Margin="0,10,0,0">
+                <TextBlock Text="{Binding Status}" Foreground="{DynamicResource TextFillTertiaryBrush}" FontSize="12" TextWrapping="Wrap"/>
+                <TextBlock Text="{Binding ErrorText}" Foreground="{DynamicResource SystemFillCriticalBrush}" FontSize="12" TextWrapping="Wrap"/>
+            </StackPanel>
+        </Grid>
+    </Grid>
 </UserControl>

@@ -17,7 +17,7 @@ public static partial class HoYoPlayApiService
     internal static async Task<Models.Sophon.PatchManifest> GetPatchManifestAsync(SophonPatchManifestInfo manifest, CancellationToken ct)
     {
         var bytes = await GetBytesAsync(manifest.ManifestDownload.BuildUrl(manifest.Manifest.Id), TimeSpan.FromMinutes(2), ct);
-        return Models.Sophon.PatchManifest.Parse(DecodeManifestBytes(bytes, manifest.ManifestDownload, manifest.Manifest));
+        return Models.Sophon.PatchManifest.Parse(DecodeManifestBytes(bytes, manifest.ManifestDownload, manifest.Manifest, ct));
     }
     private static async Task<List<T>?> GetInstallMetadataAsync<T>(string gameBiz, string api, string field,
         bool includeChannel, CancellationToken ct)
@@ -85,33 +85,43 @@ public static partial class HoYoPlayApiService
         foreach (var name in names)
         {
             ct.ThrowIfCancellationRequested();
+            int files = 0;
             try
             {
+                using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                deadline.CancelAfter(TimeSpan.FromMinutes(2));
+                var token = deadline.Token;
                 using var request = new HttpRequestMessage(HttpMethod.Get, $"{prefix}/{Uri.EscapeDataString(name)}");
-                using var response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
-                if (response.StatusCode == HttpStatusCode.NotFound) continue;
+                using var response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
+                if (response.StatusCode == HttpStatusCode.NotFound) return Array.Empty<Models.HoYoPlay.PkgVersionItem>();
                 response.EnsureSuccessStatusCode();
-                await using var stream = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+                await using var stream = await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false);
                 using var reader = new StreamReader(stream);
-                while (await reader.ReadLineAsync(ct).ConfigureAwait(false) is { } line)
+                while (await reader.ReadLineAsync(token).ConfigureAwait(false) is { } line)
                 {
                     if (string.IsNullOrWhiteSpace(line)) continue;
                     try
                     {
                         var item = JsonSerializer.Deserialize<Models.HoYoPlay.PkgVersionItem>(line, _jsonOptions);
-                        if (item is not null && !string.IsNullOrWhiteSpace(item.RemoteName))
-                            result[item.RemoteName] = item;
+                        if (item is null || string.IsNullOrWhiteSpace(item.RemoteName) || item.FileSize < 0 || !FileHashing.IsMd5(item.MD5))
+                            return Array.Empty<Models.HoYoPlay.PkgVersionItem>();
+                        result[item.RemoteName] = item;
+                        files++;
                     }
-                    catch (JsonException) { Logger.Debug($"Ignoring malformed resource-list line in {name}.", "HoYoPlay"); }
+                    catch (JsonException)
+                    {
+                        Logger.Debug($"Invalid resource-list line in {name}.", "HoYoPlay");
+                        return Array.Empty<Models.HoYoPlay.PkgVersionItem>();
+                    }
                 }
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
             catch (Exception ex)
             {
-                if (string.Equals(name, "pkg_version", StringComparison.OrdinalIgnoreCase))
-                    throw;
                 Logger.Warn($"GetSingleFileResources {name}: {ex.Message}", "HoYoPlay");
+                return Array.Empty<Models.HoYoPlay.PkgVersionItem>();
             }
+            if (files == 0) return Array.Empty<Models.HoYoPlay.PkgVersionItem>();
         }
         return result.Values.ToList();
     }

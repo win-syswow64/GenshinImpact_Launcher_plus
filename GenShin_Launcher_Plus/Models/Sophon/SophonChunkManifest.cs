@@ -43,15 +43,16 @@ public sealed class SophonChunkFile : IMessage<SophonChunkFile>
     public static MessageParser<SophonChunkFile> Parser => _parser;
     private string file_ = "";
     private readonly RepeatedField<SophonChunk> chunks_ = new();
-    private bool isFolder_;
+    private int type_;
     private long size_;
     private string md5_ = "";
     public string File { get => file_; set => file_ = value ?? ""; }
     public RepeatedField<SophonChunk> Chunks => chunks_;
-    public bool IsFolder { get => isFolder_; set => isFolder_ = value; }
+    // Older manifests and local fixtures also encode folders as a Boolean true.
+    public bool IsFolder { get => type_ is 1 or 0x40; set => type_ = value ? 0x40 : 0; }
     public long Size { get => size_; set => size_ = value; }
     public string Md5 { get => md5_; set => md5_ = value ?? ""; }
-    public void MergeFrom(SophonChunkFile? other) { if (other != null) { file_ = other.file_; chunks_.Add(other.chunks_); isFolder_ = other.isFolder_; size_ = other.size_; md5_ = other.md5_; } }
+    public void MergeFrom(SophonChunkFile? other) { if (other != null) { file_ = other.file_; chunks_.Add(other.chunks_); type_ = other.type_; size_ = other.size_; md5_ = other.md5_; } }
     public void MergeFrom(CodedInputStream input)
     {
         uint tag;
@@ -65,20 +66,38 @@ public sealed class SophonChunkFile : IMessage<SophonChunkFile>
                     input.ReadMessage(c);
                     chunks_.Add(c);
                     break;
-                case 3: isFolder_ = input.ReadBool(); break;
+                case 3: type_ = input.ReadInt32(); break;
                 case 4: size_ = input.ReadInt64(); break;
                 case 5: md5_ = input.ReadString(); break;
                 default: input.SkipLastField(); break;
             }
         }
     }
-    public void WriteTo(CodedOutputStream output) { if (file_.Length != 0) { output.WriteRawTag(10); output.WriteString(file_); } foreach (var v in chunks_) { output.WriteRawTag(18); output.WriteMessage(v); } if (isFolder_) { output.WriteRawTag(24); output.WriteBool(isFolder_); } if (size_ != 0) { output.WriteRawTag(32); output.WriteInt64(size_); } if (md5_.Length != 0) { output.WriteRawTag(42); output.WriteString(md5_); } }
-    public int CalculateSize() { int s = 0; if (file_.Length != 0) s += 1 + CodedOutputStream.ComputeStringSize(file_); foreach (var v in chunks_) s += 1 + CodedOutputStream.ComputeMessageSize(v); if (isFolder_) s += 2; if (size_ != 0) s += 1 + CodedOutputStream.ComputeInt64Size(size_); if (md5_.Length != 0) s += 1 + CodedOutputStream.ComputeStringSize(md5_); return s; }
-    public SophonChunkFile Clone() => new() { file_ = file_, chunks_ = { chunks_ }, isFolder_ = isFolder_, size_ = size_, md5_ = md5_ };
+    public void WriteTo(CodedOutputStream output)
+    {
+        if (file_.Length != 0) { output.WriteRawTag(10); output.WriteString(file_); }
+        foreach (var chunk in chunks_) { output.WriteRawTag(18); output.WriteMessage(chunk); }
+        if (type_ != 0) { output.WriteRawTag(24); output.WriteInt32(type_); }
+        if (size_ != 0) { output.WriteRawTag(32); output.WriteInt64(size_); }
+        if (md5_.Length != 0) { output.WriteRawTag(42); output.WriteString(md5_); }
+    }
+
+    public int CalculateSize()
+    {
+        int size = 0;
+        if (file_.Length != 0) size += 1 + CodedOutputStream.ComputeStringSize(file_);
+        foreach (var chunk in chunks_) size += 1 + CodedOutputStream.ComputeMessageSize(chunk);
+        if (type_ != 0) size += 1 + CodedOutputStream.ComputeInt32Size(type_);
+        if (size_ != 0) size += 1 + CodedOutputStream.ComputeInt64Size(size_);
+        if (md5_.Length != 0) size += 1 + CodedOutputStream.ComputeStringSize(md5_);
+        return size;
+    }
+
+    public SophonChunkFile Clone() => new() { file_ = file_, chunks_ = { chunks_ }, type_ = type_, size_ = size_, md5_ = md5_ };
     public MessageDescriptor Descriptor => throw new NotSupportedException("SophonChunkFile is a lightweight manual protobuf model.");
-    public bool Equals(SophonChunkFile? other) => other != null && file_ == other.file_ && chunks_.SequenceEqual(other.chunks_) && isFolder_ == other.isFolder_ && size_ == other.size_ && md5_ == other.md5_;
+    public bool Equals(SophonChunkFile? other) => other != null && file_ == other.file_ && chunks_.SequenceEqual(other.chunks_) && type_ == other.type_ && size_ == other.size_ && md5_ == other.md5_;
     public override bool Equals(object? obj) => Equals(obj as SophonChunkFile);
-    public override int GetHashCode() => HashCode.Combine(file_, chunks_.Aggregate(17, (hash, item) => HashCode.Combine(hash, item)), isFolder_, size_, md5_);
+    public override int GetHashCode() => HashCode.Combine(file_, chunks_.Aggregate(17, (hash, item) => HashCode.Combine(hash, item)), type_, size_, md5_);
     public override string ToString() => $"{nameof(SophonChunkFile)} {{ File = {file_}, Chunks = {chunks_.Count}, Size = {size_} }}";
 }
 

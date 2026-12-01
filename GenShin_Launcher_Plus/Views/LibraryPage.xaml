@@ -1,50 +1,36 @@
 ﻿<UserControl x:Class="GenShin_Launcher_Plus.Views.LibraryPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml" FontFamily="{StaticResource DefaultFont}" Background="{StaticResource AppSurfaceBrush}">
     <UserControl.Resources>
-        <Style TargetType="TabControl">
-            <Setter Property="Background" Value="{StaticResource LayerFillCardBrush}"/><Setter Property="Foreground" Value="White"/>
+        <Style TargetType="TabControl" BasedOn="{StaticResource FluentTabs}">
+            <Setter Property="Background" Value="{StaticResource LayerFillCardBrush}"/><Setter Property="Foreground" Value="{DynamicResource TextFillBrush}"/>
             <Setter Property="BorderBrush" Value="{StaticResource PanelStrokeBrush}"/>
         </Style>
-        <Style TargetType="TabItem">
-            <Setter Property="Foreground" Value="#D9FFFFFF"/>
-            <Setter Property="FontSize" Value="13"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="TabItem">
-                        <Border x:Name="TabBorder" Background="Transparent" Padding="16,9" Margin="0,0,4,0" BorderThickness="0,0,0,2" BorderBrush="Transparent" CornerRadius="8,8,0,0">
-                            <ContentPresenter ContentSource="Header"/>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsSelected" Value="True"><Setter TargetName="TabBorder" Property="Background" Value="{StaticResource RailItemActiveBrush}"/><Setter TargetName="TabBorder" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/><Setter Property="Foreground" Value="White"/></Trigger>
-                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="TabBorder" Property="Background" Value="{StaticResource SubtleFillHoverBrush}"/><Setter Property="Foreground" Value="White"/></Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
+        <Style TargetType="TabItem" BasedOn="{StaticResource FluentTabItem}">
+            <Setter Property="Padding" Value="16,10"/><Setter Property="FontSize" Value="13"/>
         </Style>
-        <Style TargetType="DataGrid">
-            <Setter Property="Background" Value="{StaticResource LayerFillCardBrush}"/><Setter Property="Foreground" Value="White"/>
+        <Style TargetType="DataGrid" BasedOn="{StaticResource FluentDataGrid}">
+            <Setter Property="Background" Value="{StaticResource LayerFillCardBrush}"/><Setter Property="Foreground" Value="{DynamicResource TextFillBrush}"/>
             <Setter Property="RowBackground" Value="Transparent"/><Setter Property="AlternatingRowBackground" Value="{StaticResource LayerFillAltBrush}"/>
             <Setter Property="BorderBrush" Value="{StaticResource PanelStrokeBrush}"/><Setter Property="GridLinesVisibility" Value="None"/>
-            <Setter Property="HeadersVisibility" Value="Column"/><Setter Property="RowHeight" Value="34"/>
-            <Setter Property="ColumnHeaderHeight" Value="34"/>
+            <Setter Property="HeadersVisibility" Value="Column"/><Setter Property="RowHeight" Value="40"/>
+            <Setter Property="ColumnHeaderHeight" Value="40"/>
             <Setter Property="HorizontalGridLinesBrush" Value="#26FFFFFF"/>
         </Style>
-        <Style TargetType="DataGridColumnHeader">
-            <Setter Property="Background" Value="{StaticResource RailItemActiveBrush}"/><Setter Property="Foreground" Value="#D9FFFFFF"/>
+        <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
+            <Setter Property="Background" Value="{StaticResource RailItemActiveBrush}"/><Setter Property="Foreground" Value="{DynamicResource TextFillSecondaryBrush}"/>
             <Setter Property="Padding" Value="10,4"/><Setter Property="BorderThickness" Value="0"/>
         </Style>
-        <Style TargetType="DataGridCell"><Setter Property="Padding" Value="10,4"/><Setter Property="BorderThickness" Value="0"/></Style>
+        <Style TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}"><Setter Property="Padding" Value="10,4"/><Setter Property="BorderThickness" Value="0"/></Style>
     </UserControl.Resources>
-    <Grid Margin="28,24,28,24">
+    <Grid Margin="32,24">
         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
         <StackPanel Margin="0,0,0,18">
             <TextBlock Text="记录与探索 / LIBRARY" Foreground="{DynamicResource AccentBrush}" FontSize="11" FontWeight="SemiBold"/>
-            <TextBlock Text="游戏记录" FontSize="28" FontWeight="SemiBold" Foreground="White" Margin="0,6,0,8"/>
+            <TextBlock Text="游戏记录" FontSize="28" FontWeight="SemiBold" Foreground="{DynamicResource TextFillBrush}" Margin="0,6,0,8"/>
             <Border Style="{StaticResource ChipBorder}" HorizontalAlignment="Left">
-                <TextBlock Text="{Binding ContextLabel}" Foreground="#D9FFFFFF" FontSize="11"/>
+                <TextBlock Text="{Binding ContextLabel}" Foreground="{DynamicResource TextFillSecondaryBrush}" FontSize="11"/>
             </Border>
         </StackPanel>
         <TabControl x:Name="LibraryTabs" Grid.Row="1">
@@ -52,21 +38,21 @@
                 <Grid Margin="12">
                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
                     <WrapPanel IsEnabled="{Binding IsIdle}">
-                        <Button Style="{StaticResource SecondaryButton}" Content="导入 UIGF v4" Command="{Binding ImportCommand}" Margin="0,0,8,8" Padding="14,7"/>
-                        <Button Style="{StaticResource SecondaryButton}" Content="导出全部账号" Command="{Binding ExportCommand}" Margin="0,0,8,8" Padding="14,7"/>
-                        <Button Style="{StaticResource SecondaryButton}" Content="导出 Excel" Command="{Binding ExportExcelCommand}" Margin="0,0,8,8" Padding="14,7"/>
-                        <Button Style="{StaticResource SecondaryButton}" Content="刷新" Command="{Binding RefreshCommand}" Margin="0,0,8,8" Padding="14,7"/>
-                        <Button Style="{StaticResource SecondaryButton}" Content="从游戏缓存同步" Command="{Binding ReadCacheCommand}" Margin="0,0,8,8" Padding="14,7"/>
+                        <ui:Button Style="{StaticResource SecondaryButton}" Content="导入 UIGF v4" Command="{Binding ImportCommand}" Margin="0,0,8,8" Padding="14,7"/>
+                        <ui:Button Style="{StaticResource SecondaryButton}" Content="导出全部账号" Command="{Binding ExportCommand}" Margin="0,0,8,8" Padding="14,7"/>
+                        <ui:Button Style="{StaticResource SecondaryButton}" Content="导出 Excel" Command="{Binding ExportExcelCommand}" Margin="0,0,8,8" Padding="14,7"/>
+                        <ui:Button Style="{StaticResource SecondaryButton}" Content="刷新" Command="{Binding RefreshCommand}" Margin="0,0,8,8" Padding="14,7"/>
+                        <ui:Button Style="{StaticResource SecondaryButton}" Content="从游戏缓存同步" Command="{Binding ReadCacheCommand}" Margin="0,0,8,8" Padding="14,7"/>
                     </WrapPanel>
                     <Grid Grid.Row="1" Margin="0,0,0,10" IsEnabled="{Binding IsIdle}">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                         <TextBox Style="{StaticResource InputTextBox}" Text="{Binding Link, UpdateSourceTrigger=PropertyChanged}" MinWidth="120" VerticalContentAlignment="Center" ToolTip="粘贴当前区服的官方抽卡记录链接；同步后自动清空" AutomationProperties.Name="官方抽卡记录链接"/>
-                        <Button Grid.Column="1" Style="{StaticResource PrimaryButton}" Content="同步当前区服" Command="{Binding SyncCommand}" Padding="16,8" Margin="10,0,0,0"/>
+                        <ui:Button Grid.Column="1" Style="{StaticResource PrimaryButton}" Content="同步当前区服" Command="{Binding SyncCommand}" Padding="16,8" Margin="10,0,0,0"/>
                     </Grid>
                     <StackPanel Grid.Row="2" Margin="0,0,0,10">
                         <ComboBox ItemsSource="{Binding Pools}" SelectedItem="{Binding SelectedPool}" DisplayMemberPath="DisplayName"
                                   Style="{StaticResource DarkComboBox}" MinWidth="190" Height="34" HorizontalAlignment="Left" AutomationProperties.Name="抽卡档案卡池"/>
-                        <TextBlock Text="下表显示当前游戏的已导入账号，可按卡池筛选。统计仅覆盖已保存记录。" Foreground="#D9FFFFFF" TextWrapping="Wrap" Margin="0,8,0,0"/>
+                        <TextBlock Text="下表显示当前游戏的已导入账号，可按卡池筛选。统计仅覆盖已保存记录。" Foreground="{DynamicResource TextFillSecondaryBrush}" TextWrapping="Wrap" Margin="0,8,0,0"/>
                     </StackPanel>
                     <TabControl Grid.Row="3">
                         <TabItem Header="记录明细">
@@ -106,14 +92,14 @@
                         <RowDefinition Height="*"/>
                     </Grid.RowDefinitions>
                     <TextBlock Grid.Row="0" Text="{Binding TimeSummary}" FontSize="18" FontWeight="SemiBold"
-                               Foreground="White" TextWrapping="Wrap" Margin="0,0,0,4"/>
-                    <TextBlock Grid.Row="1" Text="{Binding MetricsSummary}" Foreground="#D9FFFFFF"
+                               Foreground="{DynamicResource TextFillBrush}" TextWrapping="Wrap" Margin="0,0,0,4"/>
+                    <TextBlock Grid.Row="1" Text="{Binding MetricsSummary}" Foreground="{DynamicResource TextFillSecondaryBrush}"
                                TextWrapping="Wrap" Margin="0,0,0,12"/>
                     <TextBlock Grid.Row="2" Text="从本启动器启动后自动记录，关闭主窗口后仍会记录。后台记录进程异常退出时，保留最后一次保存的时长。"
-                               Foreground="#D9FFFFFF" TextWrapping="Wrap" Margin="0,0,0,12"/>
+                               Foreground="{DynamicResource TextFillSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,12"/>
                     <WrapPanel Grid.Row="3" IsEnabled="{Binding IsIdle}">
-                        <Button Style="{StaticResource SecondaryButton}" Content="刷新统计" Command="{Binding RefreshCommand}" Margin="0,0,8,8" Padding="14,7"/>
-                        <Button Style="{StaticResource SecondaryButton}" Content="导出时长" Command="{Binding ExportTimeCommand}" Margin="0,0,8,8" Padding="14,7"/>
+                        <ui:Button Style="{StaticResource SecondaryButton}" Content="刷新统计" Command="{Binding RefreshCommand}" Margin="0,0,8,8" Padding="14,7"/>
+                        <ui:Button Style="{StaticResource SecondaryButton}" Content="导出时长" Command="{Binding ExportTimeCommand}" Margin="0,0,8,8" Padding="14,7"/>
                     </WrapPanel>
                     <DataGrid Grid.Row="4" ItemsSource="{Binding Sessions}" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False">
                         <DataGrid.Columns>
@@ -127,18 +113,18 @@
             </TabItem>
             <TabItem Header="云游戏" Visibility="{Binding SupportsCloud, Converter={StaticResource BoolToVis}}">
                 <StackPanel Margin="18" IsEnabled="{Binding IsIdle}">
-                    <TextBlock Text="云游戏客户端" FontSize="20" FontWeight="SemiBold" Foreground="White" Margin="0,0,0,12"/>
-                    <TextBlock Text="自动检测当前区服安装的云游戏客户端，启动后记录运行时长。" Foreground="#D9FFFFFF" TextWrapping="Wrap" Margin="0,0,0,14"/>
+                    <TextBlock Text="云游戏客户端" FontSize="20" FontWeight="SemiBold" Foreground="{DynamicResource TextFillBrush}" Margin="0,0,0,12"/>
+                    <TextBlock Text="自动检测当前区服安装的云游戏客户端，启动后记录运行时长。" Foreground="{DynamicResource TextFillSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,14"/>
                     <WrapPanel>
-                        <Button Style="{StaticResource PrimaryButton}" Content="启动云游戏" Command="{Binding StartCloudCommand}" Padding="18,8" Margin="0,0,12,12"/>
-                        <Button Style="{StaticResource SecondaryButton}" Content="官网下载" Command="{Binding DownloadCloudCommand}" Padding="18,8" Margin="0,0,12,12"/>
+                        <ui:Button Style="{StaticResource PrimaryButton}" Content="启动云游戏" Command="{Binding StartCloudCommand}" Padding="18,8" Margin="0,0,12,12"/>
+                        <ui:Button Style="{StaticResource SecondaryButton}" Content="官网下载" Command="{Binding DownloadCloudCommand}" Padding="18,8" Margin="0,0,12,12"/>
                     </WrapPanel>
                 </StackPanel>
             </TabItem>
         </TabControl>
         <DockPanel Grid.Row="2" Margin="0,14,0,0">
-            <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" Content="取消同步" Command="{Binding CancelCommand}" Visibility="{Binding IsBusy, Converter={StaticResource BoolToVis}}" Padding="14,7"/>
-            <TextBlock Text="{Binding Status}" Foreground="#D9FFFFFF" TextWrapping="Wrap" VerticalAlignment="Center"/>
+            <ui:Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" Content="取消同步" Command="{Binding CancelCommand}" Visibility="{Binding IsBusy, Converter={StaticResource BoolToVis}}" Padding="14,7"/>
+            <TextBlock Text="{Binding Status}" Foreground="{DynamicResource TextFillSecondaryBrush}" TextWrapping="Wrap" VerticalAlignment="Center"/>
         </DockPanel>
     </Grid>
 </UserControl>

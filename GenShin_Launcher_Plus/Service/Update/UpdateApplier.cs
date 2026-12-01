@@ -391,6 +391,24 @@ public sealed class UpdateRecoveryService
 
     public async Task<UpdateRecoveryReport> RecoverAsync(CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+        string journalPath = UpdateJournal.PathFor(_installRoot);
+        if (!File.Exists(journalPath)) return UpdateRecoveryReport.None;
+        FileStream lease;
+        try
+        {
+            lease = new FileStream(Path.Combine(Path.GetDirectoryName(journalPath)!, "prepare.lock"),
+                FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        }
+        catch (IOException)
+        {
+            return new UpdateRecoveryReport(false, "Busy", "更新任务正在运行，暂不执行恢复清理。");
+        }
+        using (lease) return await RecoverCoreAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<UpdateRecoveryReport> RecoverCoreAsync(CancellationToken cancellationToken)
+    {
         string journalPath = UpdateJournal.PathFor(_installRoot);
         var entry = UpdateJournal.Read(journalPath);
         if (entry is null) return UpdateRecoveryReport.None;

@@ -1,6 +1,7 @@
-Starward avatar metadata and cached-image loading adaptations
+﻿Starward avatar metadata and cached-image loading adaptations
 Source: https://github.com/Scighost/Starward
 Adapted for WPF; the WinUI ImageEx control is not embedded.
+HoYoPlay and community API compatibility follows Starward 0.19.2 (acb272df).
 
 MIT License
 
@@ -23,3 +24,11 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+WPF UI 4.3.0
+Source: https://github.com/lepoco/wpfui
+Copyright (c) 2021-2025 Leszek Pomianowski and WPF UI Contributors.
+License: MIT; full license and bundled icon/font notices are in ThirdParty/WpfUi/.
+
+Official Genshin Impact artwork: copyright miHoYo / HoYoverse and respective rights holders.
+Source details: Images/ARTWORK-NOTICES.md.

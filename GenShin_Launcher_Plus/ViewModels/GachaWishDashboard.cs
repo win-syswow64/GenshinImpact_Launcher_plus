@@ -109,15 +109,16 @@ public sealed partial class GachaPlusViewModel
 
     public async Task RefreshIconsAsync(bool force = false)
     {
-        if (!HasCards || IsBusy || _activeBiz().Game is not "genshin" and not "starrail") return;
-        string game = GachaGameIds.FromLauncherGame(_activeBiz().Game);
+        var biz = _activeBiz();
+        if (!HasCards || IsBusy || biz.Game is not ("genshin" or "starrail" or "zzz")) return;
+        string game = GachaGameIds.FromLauncherGame(biz.Game);
         try { if (!force && _metadata.HasPortraitMetadata && _metadata.Read().Any(x => x.Game == game && !string.IsNullOrEmpty(x.Icon))) return; }
         catch { }
         await RunAsync(async ct =>
         {
             try
             {
-                var items = await WishItemMetadataClient.FetchAsync(_activeBiz(), ct);
+                var items = await WishItemMetadataClient.FetchAsync(biz, ct);
                 _metadata.Replace(game, "zh-cn", items);
                 ApplyFilters();
                 StatusText = "物品图标已更新。";

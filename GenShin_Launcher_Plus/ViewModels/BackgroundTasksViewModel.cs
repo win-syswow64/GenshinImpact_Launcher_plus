@@ -35,7 +35,7 @@ public sealed class BackgroundTaskRow : ObservableObject
         _ => "游戏任务",
     };
 
-    public string StateText => _snapshot.State switch
+    public string StateText => _snapshot.IsWaitingForGame ? "等待游戏退出" : _snapshot.State switch
     {
         CoordinatedTaskState.Queued => "排队中",
         CoordinatedTaskState.Preparing => "准备中",
@@ -52,7 +52,10 @@ public sealed class BackgroundTaskRow : ObservableObject
     };
 
     public double Progress => Math.Clamp(_snapshot.Progress, 0, 100);
-    public string ProgressText => $"{Progress:F0}%";
+    public bool IsProgressIndeterminate => !_snapshot.IsWaitingForGame &&
+        _snapshot.State is CoordinatedTaskState.Queued or CoordinatedTaskState.Preparing;
+    public string ProgressText => IsProgressIndeterminate ? "" : $"{Progress:F0}%";
+    public string TransferDetail => _snapshot.TransferDetail;
     public string StatusText => string.IsNullOrWhiteSpace(_snapshot.Error)
         ? _snapshot.Status
         : _snapshot.Status + " · " + _snapshot.Error;
@@ -89,6 +92,8 @@ public sealed class BackgroundTaskRow : ObservableObject
         OnPropertyChanged(nameof(StateText));
         OnPropertyChanged(nameof(Progress));
         OnPropertyChanged(nameof(ProgressText));
+        OnPropertyChanged(nameof(IsProgressIndeterminate));
+        OnPropertyChanged(nameof(TransferDetail));
         OnPropertyChanged(nameof(StatusText));
         OnPropertyChanged(nameof(PathText));
         OnPropertyChanged(nameof(VersionText));

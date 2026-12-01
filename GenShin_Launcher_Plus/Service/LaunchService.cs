@@ -69,6 +69,7 @@ namespace GenShin_Launcher_Plus.Service
                     Logger.Warn(hdrError ?? "Unable to apply Genshin HDR switch.", "Launch");
             }
 
+            var graphics = HoYoPlayApiService.GetDXConfigForLaunchAsync(biz.Value, ct);
             // Apply server config before launching (Starward-style)
             var configService = new GameConfigService(profile, biz, gamePath);
             if (!await configService.ApplyServerConfigAsync(ct))
@@ -76,12 +77,10 @@ namespace GenShin_Launcher_Plus.Service
                 return ShowLaunchFailure(GameLaunchStatus.Failed, "Bilibili 登录 SDK 下载失败，请检查网络后重试。");
             }
 
-            GameDXConfig? dxConfig = null;
-            if (_session.Data.GetEnableDX12(biz.Value))
-                dxConfig = await HoYoPlayApiService.GetDXConfigAsync(biz.Value, ct: ct).ConfigureAwait(false);
-
             var launcher = new GameLaunchService(_session, _runningGames);
-            var loginTicket = await GetLoginTicketAsync(biz, ct).ConfigureAwait(false);
+            var ticket = GetLoginTicketAsync(biz, ct);
+            var dxConfig = await graphics.ConfigureAwait(false);
+            var loginTicket = await ticket.ConfigureAwait(false);
             var request = launcher.BuildRequest(biz, gamePath, dxConfig, out var buildError, loginTicket);
             if (request == null)
                 return ShowLaunchFailure(GameLaunchStatus.InvalidConfiguration, buildError ?? "启动参数无效。");

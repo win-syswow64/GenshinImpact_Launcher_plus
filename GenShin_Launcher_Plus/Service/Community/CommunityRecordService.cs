@@ -214,7 +214,20 @@ public sealed class CommunityRecordService
         Add("max_resin", "体力上限", value["max_resin"] ?? value["max_energy"] ?? value["max_vitality"]);
         Add("daily_task", "每日委托", value["finished_task_num"] ?? value["finished_task"] ?? value["daily_task_finished"]);
         Add("expedition", "派遣数量", value["expedition_num"] ?? value["expedition_total"] ?? value["expeditions"] ?? value["expedition_list"]);
+        if (value["week_active_progress"] is JObject week &&
+            week["unlock"] is JValue { Value: true } && week["is_active_period"] is JValue { Value: true })
+        {
+            AddProgress(week, "progress_current", "progress_total", "本周砺行目标");
+            AddProgress(week, "period_progress_current", "period_progress_total", "本期砺行目标");
+        }
         return result;
+
+        void AddProgress(JObject progress, string currentKey, string totalKey, string title)
+        {
+            if (Int(progress[totalKey]) <= 0) return;
+            string text = $"{Int(progress[currentKey])} / {Int(progress[totalKey])}";
+            result.Add(new CommunityRecordItem(currentKey, title, text, "current", (JObject)progress.DeepClone()));
+        }
 
         void Add(string key, string title, JToken? token)
         {
@@ -235,40 +248,56 @@ public sealed class CommunityRecordService
 
 public static class CommunityEndpointCatalog
 {
+    internal const string ChinaRecordHost = "api-takumi-record.mihoyo.com";
+    internal const string GlobalRecordHost = "sg-act-public-api.hoyolab.com";
+    internal const string GlobalGenshinLedgerHost = "sg-hk4e-api.hoyolab.com";
+
     public static Uri BuildRecordUri(CommunityRole role, CommunityPageKind kind, string period)
     {
         CommunityRegion region = role.Game.Server is "global" or "os" or "jp" or "kr" or "asia" ? CommunityRegion.Global : CommunityRegion.China;
-        string recordHost = region == CommunityRegion.China ? "api-takumi-record.mihoyo.com" : "sg-public-api.hoyolab.com";
-        string ledgerHost = region == CommunityRegion.China ? "hk4e-api.mihoyo.com" : "sg-public-api.hoyolab.com";
+        bool isGlobal = region == CommunityRegion.Global;
+        string recordHost = isGlobal ? GlobalRecordHost : ChinaRecordHost;
+        string recordBase = $"https://{recordHost}{(isGlobal ? "/event" : "")}/game_record/app";
+        string ledgerHost = isGlobal ? GlobalRecordHost : "api-takumi.mihoyo.com";
         string server = Uri.EscapeDataString(role.Region);
         string uid = Uri.EscapeDataString(role.Uid);
         string schedule = string.IsNullOrWhiteSpace(period) ? "1" : Uri.EscapeDataString(period);
         string url = kind switch
         {
-            CommunityPageKind.GenshinSpiralAbyss => $"https://{recordHost}/game_record/app/genshin/api/spiralAbyss?schedule_type={schedule}&server={server}&role_id={uid}",
-            CommunityPageKind.GenshinImaginariumTheater => $"https://{recordHost}/game_record/app/genshin/api/role_combat?server={server}&role_id={uid}&active=1&need_detail=true",
-            CommunityPageKind.GenshinStygianOnslaught => $"https://{recordHost}/game_record/app/genshin/api/hard_challenge?server={server}&role_id={uid}&need_detail=true",
-            CommunityPageKind.GenshinTravelersDiary => $"https://{ledgerHost}/event/ys_ledger/monthInfo?month={schedule}&bind_uid={uid}&bind_region={server}&bbs_presentation_style=fullscreen&bbs_auth_required=true",
-            CommunityPageKind.StarRailForgottenHall => $"https://{recordHost}/game_record/app/hkrpg/api/challenge?schedule_type={schedule}&server={server}&role_id={uid}&need_all=true",
-            CommunityPageKind.StarRailPureFiction => $"https://{recordHost}/game_record/app/hkrpg/api/challenge_story?schedule_type={schedule}&server={server}&role_id={uid}&isPrev=1&need_all=true",
-            CommunityPageKind.StarRailApocalypticShadow => $"https://{recordHost}/game_record/app/hkrpg/api/challenge_boss?schedule_type={schedule}&server={server}&role_id={uid}&isPrev=1&need_all=true",
-            CommunityPageKind.StarRailChallengePeak => $"https://{recordHost}/game_record/app/hkrpg/api/challenge_peak?server={server}&role_id={uid}&schedule_type={schedule}",
-            CommunityPageKind.StarRailSimulatedUniverse => $"https://{recordHost}/game_record/app/hkrpg/api/rogue?role_id={uid}&server={server}&schedule_type=3&need_detail={(string.Equals(period, "summary", StringComparison.OrdinalIgnoreCase) ? "false" : "true")}",
-            CommunityPageKind.StarRailTrailblazeCalendar => $"https://{recordHost}/event/srledger/month_info?uid={uid}&region={server}&month={schedule}",
+            CommunityPageKind.GenshinSpiralAbyss => $"{recordBase}/genshin/api/spiralAbyss?schedule_type={schedule}&server={server}&role_id={uid}",
+            CommunityPageKind.GenshinImaginariumTheater => $"{recordBase}/genshin/api/role_combat?server={server}&role_id={uid}{(isGlobal ? "" : "&active=1")}&need_detail=true",
+            CommunityPageKind.GenshinStygianOnslaught => $"{recordBase}/genshin/api/hard_challenge?server={server}&role_id={uid}&need_detail=true",
+            CommunityPageKind.GenshinTravelersDiary => isGlobal
+                ? $"https://{GlobalGenshinLedgerHost}/event/ysledgeros/month_info?month={GenshinDiaryMonth(period)}&region={server}&uid={uid}&lang=zh-cn"
+                : $"https://hk4e-api.mihoyo.com/event/ys_ledger/monthInfo?month={GenshinDiaryMonth(period)}&bind_uid={uid}&bind_region={server}&bbs_presentation_style=fullscreen&bbs_auth_required=true",
+            CommunityPageKind.StarRailForgottenHall => $"{recordBase}/hkrpg/api/challenge?schedule_type={schedule}&server={server}&role_id={uid}&need_all=true",
+            CommunityPageKind.StarRailPureFiction => $"{recordBase}/hkrpg/api/challenge_story?schedule_type={schedule}&server={server}&role_id={uid}&isPrev=1&need_all=true",
+            CommunityPageKind.StarRailApocalypticShadow => $"{recordBase}/hkrpg/api/challenge_boss?schedule_type={schedule}&server={server}&role_id={uid}&isPrev=1&need_all=true",
+            CommunityPageKind.StarRailChallengePeak => $"{recordBase}/hkrpg/api/challenge_peak?server={server}&role_id={uid}&schedule_type={schedule}",
+            CommunityPageKind.StarRailSimulatedUniverse => $"{recordBase}/hkrpg/api/rogue?role_id={uid}&server={server}&schedule_type=3&need_detail={(string.Equals(period, "summary", StringComparison.OrdinalIgnoreCase) ? "false" : "true")}",
+            CommunityPageKind.StarRailTrailblazeCalendar => $"https://{ledgerHost}/event/srledger/month_info?uid={uid}&region={server}&month={Uri.EscapeDataString(period)}{(isGlobal ? "&lang=zh-cn" : "")}",
             CommunityPageKind.ZzzShiyuDefense => $"https://{recordHost}/event/game_record_zzz/api/zzz/hadal_info_v2?schedule_type={schedule}&server={server}&role_id={uid}&need_all=true",
             CommunityPageKind.ZzzDeadlyAssault => $"https://{recordHost}/event/game_record_zzz/api/zzz/hadal_mem_detail_v2?schedule_type={schedule}&region={server}&uid={uid}",
-            CommunityPageKind.ZzzInterKnotMonthlyReport => $"https://{recordHost}/event/nap_ledger/month_info?uid={uid}&region={server}&month={schedule}",
-            CommunityPageKind.DailyNote => BuildDailyNoteUri(role, recordHost, server, uid),
+            CommunityPageKind.ZzzInterKnotMonthlyReport => $"https://{ledgerHost}/event/nap_ledger/month_info?uid={uid}&region={server}&month={Uri.EscapeDataString(period)}",
+            CommunityPageKind.DailyNote => BuildDailyNoteUri(role, recordHost, recordBase, server, uid),
             _ => throw new ArgumentOutOfRangeException(nameof(kind)),
         };
         return new Uri(url);
     }
 
-    private static string BuildDailyNoteUri(CommunityRole role, string host, string server, string uid)
+    private static string GenshinDiaryMonth(string period)
+    {
+        if (DateTime.TryParseExact(period, "yyyyMM", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date))
+            return date.Month.ToString(CultureInfo.InvariantCulture);
+        return int.TryParse(period, NumberStyles.None, CultureInfo.InvariantCulture, out int month) && month is >= 1 and <= 12
+            ? month.ToString(CultureInfo.InvariantCulture) : "0";
+    }
+
+    private static string BuildDailyNoteUri(CommunityRole role, string host, string recordBase, string server, string uid)
         => role.Game.Game switch
         {
-            "genshin" => $"https://{host}/game_record/app/genshin/api/dailyNote?server={server}&role_id={uid}",
-            "starrail" => $"https://{host}/game_record/app/hkrpg/api/note?server={server}&role_id={uid}",
+            "genshin" => $"{recordBase}/genshin/api/dailyNote?server={server}&role_id={uid}",
+            "starrail" => $"{recordBase}/hkrpg/api/note?server={server}&role_id={uid}",
             "zzz" => $"https://{host}/event/game_record_zzz/api/zzz/note?server={server}&role_id={uid}",
             _ => throw new NotSupportedException($"Daily note is not supported for {role.Game.Game}."),
         };

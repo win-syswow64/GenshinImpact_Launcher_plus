@@ -4,17 +4,18 @@ using Google.Protobuf;
 
 namespace GenShin_Launcher_Plus.Models.Sophon;
 
-// Field numbers follow Starward.RPC/GameInstall/Sophon.proto. Unknown fields
+// Field numbers follow Starward.GameInstall/Sophon.proto. Unknown fields
 // are skipped, so additive protocol changes do not break older launchers.
 internal sealed class PatchManifest
 {
     public List<PatchTarget> Files { get; } = new();
     public Dictionary<string, List<PatchTarget>> Deletes { get; } = new();
+    public long PatchMode { get; private init; }
 
     public static PatchManifest Parse(byte[] data)
     {
         var root = new WireMessage(data);
-        var result = new PatchManifest();
+        var result = new PatchManifest { PatchMode = root.Number(3) };
         foreach (var message in root.Messages(1))
         {
             var file = new PatchTarget(message.Text(1), message.Number(2), message.Text(3));

@@ -37,6 +37,8 @@ public sealed class CommunityGachaSyncService
 
         var all = new List<GachaRow>();
         bool stopped = false;
+        var archivedIds = archive.Read().Where(x => x.Game == "nap" && x.Uid == role.Uid)
+            .Select(x => x.Id).ToHashSet(StringComparer.Ordinal);
         foreach (int type in new[] { 1, 2, 3, 5, 102, 103 })
         {
             string? endId = null;
@@ -51,6 +53,7 @@ public sealed class CommunityGachaSyncService
                     ?? (data["list"] as JArray)?.OfType<JObject>().ToList()
                     ?? new List<JObject>();
                 if (list.Count == 0) break;
+                bool reachedArchive = false;
                 foreach (var item in list)
                 {
                     string uid = Text(item["uid"] ?? item["game_uid"]);
@@ -59,19 +62,21 @@ public sealed class CommunityGachaSyncService
                     string id = Text(item["id"] ?? item["record_id"]);
                     if (!long.TryParse(id, NumberStyles.None, CultureInfo.InvariantCulture, out var number) || number <= 0 || !seen.Add(id))
                         throw new InvalidDataException("Community gacha pagination did not advance.");
-                    if (archive.Read().Any(x => x.Game == "nap" && x.Uid == role.Uid && x.Id == id))
+                    if (archivedIds.Contains(id))
                     {
-                        stopped = true;
+                        reachedArchive = true;
                         continue;
                     }
                     all.Add(ToRow(role, type, item, language));
                 }
-                if (stopped) break;
+                stopped |= reachedArchive;
+                bool hasMore = data["has_more"]?.Type == JTokenType.Boolean
+                    ? data["has_more"]!.Value<bool>() : list.Count >= 20;
+                if (reachedArchive || !hasMore) break;
                 string next = Text(list[^1]["id"] ?? list[^1]["record_id"]);
                 if (string.IsNullOrWhiteSpace(next) || string.Equals(next, endId, StringComparison.Ordinal))
                     throw new InvalidDataException("Community gacha cursor did not advance.");
                 endId = next;
-                if (list.Count < 20) break;
             }
         }
         int added = all.Count == 0 ? 0 : archive.Merge(all);
@@ -93,9 +98,18 @@ public sealed class CommunityGachaSyncService
         if (!string.IsNullOrWhiteSpace(sourceUid) && !string.Equals(sourceUid, role.Uid, StringComparison.Ordinal))
             throw new InvalidDataException("Community gacha response belongs to another role.");
         string id = Text(copy["id"] ?? copy["record_id"]);
-        string time = Text(copy["time"] ?? copy["created_at"] ?? copy["date"]);
+        JToken? timestamp = copy["time"] ?? copy["created_at"] ?? copy["date"];
+        string time = timestamp is JObject date
+            ? FormattableString.Invariant($"{Int(date["year"]):0000}-{Int(date["month"]):00}-{Int(date["day"]):00} {Int(date["hour"]):00}:{Int(date["minute"]):00}:{Int(date["second"]):00}")
+            : Text(timestamp);
         string itemName = Text(copy["item_name"] ?? copy["name"]);
-        string rank = Text(copy["rank_type"] ?? copy["rarity"] ?? copy["rank"]);
+        string rank = Text(copy["rank_type"] ?? copy["rarity"] ?? copy["rank"]).ToUpperInvariant() switch
+        {
+            "S" => "4",
+            "A" => "3",
+            "B" => "2",
+            var value => value,
+        };
         if (string.IsNullOrWhiteSpace(id) || !long.TryParse(id, NumberStyles.None, CultureInfo.InvariantCulture, out var idNumber) || idNumber <= 0)
             throw new InvalidDataException("Community gacha record has no valid ID.");
         if (!DateTime.TryParseExact(time, "yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture, DateTimeStyles.None, out _))
@@ -125,7 +139,8 @@ public static class CommunityGachaEndpointCatalog
 {
     public static Uri Build(CommunityRole role, int gachaType, string? endId, string? language)
     {
-        string host = role.Game.Server is "global" or "os" or "jp" or "kr" or "asia" ? "sg-public-api.hoyolab.com" : "api-takumi-record.mihoyo.com";
+        string host = role.Game.Server is "global" or "os" or "jp" or "kr" or "asia"
+            ? CommunityEndpointCatalog.GlobalRecordHost : CommunityEndpointCatalog.ChinaRecordHost;
         string query = $"uid={Uri.EscapeDataString(role.Uid)}&region={Uri.EscapeDataString(role.Region)}&gacha_type={gachaType.ToString(CultureInfo.InvariantCulture)}";
         if (!string.IsNullOrWhiteSpace(endId)) query += "&end_id=" + Uri.EscapeDataString(endId);
         if (!string.IsNullOrWhiteSpace(language)) query += "&lang=" + Uri.EscapeDataString(language);

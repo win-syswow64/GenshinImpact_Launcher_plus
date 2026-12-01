@@ -1,6 +1,7 @@
 ﻿<Window x:Class="GenShin_Launcher_Plus.Views.DialogWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
         WindowStyle="None"
         AllowsTransparency="True"
         Background="Transparent"
@@ -8,9 +9,9 @@
         ResizeMode="NoResize"
         WindowStartupLocation="CenterOwner"
         SizeToContent="WidthAndHeight"
-        MinWidth="380" MaxWidth="520">
-    <Border Background="{StaticResource AppSurfaceBrush}" Padding="0">
-        <Border x:Name="CardBorder" Background="{StaticResource GlassPanelBrush}" CornerRadius="8"
+        MinWidth="380" MaxWidth="520" FontFamily="{StaticResource DefaultFont}">
+    <Border Background="Transparent" Padding="0">
+        <Border x:Name="CardBorder" Background="{StaticResource GlassPanelBrush}" CornerRadius="{StaticResource CardCornerRadius}"
                 BorderBrush="{StaticResource PanelStrokeBrush}" BorderThickness="1"
                 MinWidth="340" MaxWidth="460">
             <Grid Margin="24">
@@ -24,26 +25,26 @@
                 <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,16">
                     <TextBlock x:Name="IconText" FontFamily="{StaticResource IconFont}"
                                FontSize="24" VerticalAlignment="Center"
-                               Margin="0,0,12,0" Foreground="#D9FFFFFF"/>
+                               Margin="0,0,12,0" Foreground="{DynamicResource TextFillSecondaryBrush}"/>
                     <TextBlock x:Name="TitleText" FontSize="18" FontWeight="SemiBold"
                                FontFamily="{StaticResource DefaultFont}"
-                               Foreground="White" VerticalAlignment="Center"/>
+                               Foreground="{DynamicResource TextFillBrush}" VerticalAlignment="Center"/>
                 </StackPanel>
 
                 <!-- Message -->
                 <TextBlock x:Name="MessageText" Grid.Row="1"
                            FontSize="14" FontFamily="{StaticResource DefaultFont}"
-                           Foreground="#D9FFFFFF" TextWrapping="Wrap"
+                           Foreground="{DynamicResource TextFillSecondaryBrush}" TextWrapping="Wrap"
                            Margin="36,0,0,24" LineHeight="22"/>
 
                 <!-- Buttons -->
                 <StackPanel x:Name="ButtonPanel" Grid.Row="2"
                             Orientation="Horizontal" HorizontalAlignment="Right">
-                    <Button x:Name="PrimaryBtn" Style="{StaticResource PrimaryButton}"
-                            MinWidth="96" Height="34" FontSize="13"
+                    <ui:Button x:Name="PrimaryBtn" Style="{StaticResource PrimaryButton}"
+                            MinWidth="96" Height="38" FontSize="13"
                             Click="PrimaryBtn_Click"/>
-                    <Button x:Name="SecondaryBtn" Style="{StaticResource SecondaryButton}"
-                            MinWidth="96" Height="34" FontSize="13"
+                    <ui:Button x:Name="SecondaryBtn" Style="{StaticResource SecondaryButton}"
+                            MinWidth="96" Height="38" FontSize="13"
                             Margin="8,0,0,0" Click="SecondaryBtn_Click"
                             Visibility="Collapsed"/>
                 </StackPanel>

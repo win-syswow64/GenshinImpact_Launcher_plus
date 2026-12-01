@@ -187,6 +187,7 @@ public sealed class RunningGameService : IDisposable
     private readonly Func<GameBiz, string?> _resolveInstallPath;
     private readonly object _gate = new();
     private Timer? _timer;
+    private int _polling;
     private bool _disposed;
 
     public RunningGameRegistry Registry { get; } = new();
@@ -241,7 +242,7 @@ public sealed class RunningGameService : IDisposable
         lock (_gate)
         {
             if (_disposed || _timer != null) return;
-            _timer = new Timer(_ => SafePoll(), null, PollInterval, PollInterval);
+            _timer = new Timer(_ => SafePoll(), null, TimeSpan.Zero, PollInterval);
         }
     }
 
@@ -257,8 +258,8 @@ public sealed class RunningGameService : IDisposable
     /// <summary>One polling round: drop exited instances, discover external games and refresh the active one.</summary>
     public void PollOnce()
     {
-        PruneExited();
         DiscoverExternalGames();
+        PruneExited();
         UpdateForeground();
     }
 
@@ -372,8 +373,10 @@ public sealed class RunningGameService : IDisposable
 
     private void SafePoll()
     {
+        if (Interlocked.Exchange(ref _polling, 1) != 0) return;
         try { PollOnce(); }
         catch (Exception ex) { Logger.Warn($"Running game poll failed: {ex.Message}", "Runtime"); }
+        finally { Volatile.Write(ref _polling, 0); }
     }
 
     public void Dispose()

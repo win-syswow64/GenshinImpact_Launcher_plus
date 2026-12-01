@@ -1,18 +1,19 @@
 ﻿<UserControl x:Class="GenShin_Launcher_Plus.Views.GraphicsPage"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-             mc:Ignorable="d" d:DesignHeight="760" d:DesignWidth="1100">
+             mc:Ignorable="d" d:DesignHeight="760" d:DesignWidth="1100" FontFamily="{StaticResource DefaultFont}" Background="{StaticResource AppSurfaceBrush}">
     <UserControl.Resources>
-        <Style x:Key="GraphicsCheckBox" TargetType="CheckBox">
+        <Style x:Key="GraphicsCheckBox" TargetType="ui:ToggleSwitch" BasedOn="{StaticResource ToggleSwitch}">
             <Setter Property="Foreground" Value="{StaticResource TextFillBrush}"/>
             <Setter Property="FontFamily" Value="{StaticResource DefaultFont}"/>
             <Setter Property="FontSize" Value="13"/>
             <Setter Property="VerticalContentAlignment" Value="Center"/>
             <Setter Property="Margin" Value="0,6,0,0"/>
         </Style>
-        <Style x:Key="GraphicsSlider" TargetType="Slider">
+        <Style x:Key="GraphicsSlider" TargetType="Slider" BasedOn="{StaticResource FluentSlider}">
             <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
             <Setter Property="Margin" Value="0,7,0,0"/>
             <Setter Property="IsSnapToTickEnabled" Value="True"/>
@@ -25,26 +26,26 @@
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
-        <Border Grid.Row="0" Style="{StaticResource SubPageHeader}" Height="64">
+        <Border Grid.Row="0" Style="{StaticResource SubPageHeader}" Height="72">
             <StackPanel Orientation="Horizontal">
-                <Button Style="{StaticResource IconButton}" Width="36" Height="36" Content="&#xE72B;"
-                        Foreground="#D9FFFFFF" Command="{Binding BackCommand}" ToolTip="返回（Esc）"
+                <ui:Button Style="{StaticResource IconButton}" Width="36" Height="36" Content="&#xE72B;"
+                        Foreground="{DynamicResource TextFillSecondaryBrush}" Command="{Binding BackCommand}" ToolTip="返回（Esc）"
                         AutomationProperties.Name="返回"/>
                 <Border Width="36" Height="36" Background="{StaticResource ControlFillBrush}" CornerRadius="10" Margin="8,0,0,0">
                     <TextBlock Text="&#xE7F4;" FontFamily="{StaticResource IconFont}" FontSize="16"
                                Foreground="{DynamicResource AccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                 </Border>
                 <StackPanel VerticalAlignment="Center" Margin="12,0,0,0">
-                    <TextBlock Text="{Binding Title}" FontSize="16" FontWeight="SemiBold"
+                    <TextBlock Text="{Binding Title}" FontSize="22" FontWeight="SemiBold"
                                Foreground="{StaticResource TextFillBrush}"/>
                     <TextBlock Text="启动与系统 · 游戏专用配置" Foreground="{StaticResource TextFillTertiaryBrush}" FontSize="11" Margin="0,2,0,0"/>
                 </StackPanel>
             </StackPanel>
         </Border>
 
-        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Margin="24,18">
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Margin="32,16,32,24">
             <StackPanel>
-                <TextBlock Text="{Binding Description}" Foreground="#BFFFFFFF" TextWrapping="Wrap" Margin="0,0,0,5"/>
+                <TextBlock Text="{Binding Description}" Foreground="{DynamicResource TextFillSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,5"/>
                 <TextBlock Text="{Binding ScopeText}" Foreground="{StaticResource TextFillTertiaryBrush}" TextWrapping="Wrap" Margin="0,0,0,16"/>
 
                 <Border Style="{StaticResource GlassCardBorder}" Margin="0,0,0,14">
@@ -61,9 +62,9 @@
                             <TextBlock Text="{Binding PresetStatusText}" Foreground="{StaticResource TextFillTertiaryBrush}" FontSize="11" Margin="0,6,0,0"/>
                         </StackPanel>
                         <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Bottom">
-                            <Button Content="保存设置" Style="{StaticResource PrimaryButton}" Command="{Binding SaveCommand}"
+                            <ui:Button Content="保存设置" Style="{StaticResource PrimaryButton}" Command="{Binding SaveCommand}"
                                     Padding="18,8" Margin="0,0,8,0" IsEnabled="{Binding IsIdle}"/>
-                            <Button Content="重新读取" Style="{StaticResource SecondaryButton}" Command="{Binding RefreshCommand}"
+                            <ui:Button Content="重新读取" Style="{StaticResource SecondaryButton}" Command="{Binding RefreshCommand}"
                                     Padding="14,8" IsEnabled="{Binding IsIdle}"/>
                         </StackPanel>
                     </Grid>
@@ -76,7 +77,7 @@
                     </Grid.ColumnDefinitions>
                     <Border Grid.Column="0" Style="{StaticResource GlassCardBorder}" Margin="0,0,8,0">
                         <StackPanel>
-                            <TextBlock Text="图形配置" Foreground="White" FontSize="16" FontWeight="SemiBold"/>
+                            <TextBlock Text="图形配置" Foreground="{DynamicResource TextFillBrush}" FontSize="16" FontWeight="SemiBold"/>
                             <TextBlock Text="画质预设会写入当前游戏的图形配置。" Foreground="{StaticResource TextFillTertiaryBrush}" FontSize="11" Margin="0,4,0,12"/>
                             <TextBlock Text="画质预设" Style="{StaticResource EyebrowText}" Margin="0,0,0,6"/>
                             <ComboBox ItemsSource="{Binding Presets}" SelectedItem="{Binding SelectedPreset}"
@@ -100,7 +101,7 @@
                                          VerticalContentAlignment="Center" IsEnabled="{Binding IsIdle}"
                                          ToolTip="高度" AutomationProperties.Name="游戏分辨率高度"/>
                             </Grid>
-                            <CheckBox Content="全屏启动" Style="{StaticResource GraphicsCheckBox}"
+                            <ui:ToggleSwitch Content="全屏启动" Style="{StaticResource GraphicsCheckBox}"
                                       IsChecked="{Binding Fullscreen, Mode=TwoWay}" IsEnabled="{Binding IsIdle}"/>
                             <StackPanel Visibility="{Binding FpsVisible, Converter={StaticResource BoolToVis}}" Margin="0,10,0,0">
                                 <TextBlock Text="帧率" Style="{StaticResource EyebrowText}" Margin="0,0,0,6"/>
@@ -113,7 +114,7 @@
 
                     <Border Grid.Column="1" Style="{StaticResource GlassCardBorder}">
                         <StackPanel>
-                            <TextBlock Text="HUD 强调色" Foreground="White" FontSize="16" FontWeight="SemiBold"/>
+                            <TextBlock Text="HUD 强调色" Foreground="{DynamicResource TextFillBrush}" FontSize="16" FontWeight="SemiBold"/>
                             <TextBlock Text="仅影响启动器为当前游戏保存的界面强调色。" Foreground="{StaticResource TextFillTertiaryBrush}" FontSize="11"
                                        TextWrapping="Wrap" Margin="0,4,0,14"/>
                             <ItemsControl ItemsSource="{Binding HudAccentOptions}">
@@ -122,8 +123,8 @@
                                 </ItemsControl.ItemsPanel>
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
-                                        <Button Width="32" Height="32" Margin="0,0,9,0" Padding="0" Background="{Binding}"
-                                                BorderBrush="#9AFFFFFF" BorderThickness="1" Cursor="Hand"
+                                        <ui:Button Width="32" Height="32" Margin="0,0,9,0" Padding="0" Background="{Binding}"
+                                                BorderBrush="{DynamicResource TextFillTertiaryBrush}" BorderThickness="1" Cursor="Hand"
                                                 Command="{Binding DataContext.SelectHudAccentCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                                                 CommandParameter="{Binding}" ToolTip="{Binding}"
                                                 AutomationProperties.Name="{Binding}"/>
@@ -131,7 +132,7 @@
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
                             <TextBlock Text="{Binding HudAccent}" Foreground="{StaticResource TextFillSecondaryBrush}" FontSize="12" Margin="0,10,0,0"/>
-                            <Border Background="{StaticResource LayerFillAltBrush}" CornerRadius="8" Padding="11,10" Margin="0,18,0,0">
+                            <Border Background="{StaticResource LayerFillAltBrush}" CornerRadius="{StaticResource CardCornerRadius}" Padding="11,10" Margin="0,18,0,0">
                                 <TextBlock Text="选择的强调色会按游戏区服隔离保存，不会覆盖其他游戏的设置。"
                                            Foreground="{StaticResource TextFillTertiaryBrush}" TextWrapping="Wrap" FontSize="11"/>
                             </Border>
@@ -142,9 +143,9 @@
                 <Border Style="{StaticResource GlassCardBorder}" Margin="0,0,0,14"
                         Visibility="{Binding HDRVisible, Converter={StaticResource BoolToVis}}">
                     <StackPanel>
-                        <TextBlock Text="原神 HDR" Foreground="White" FontSize="16" FontWeight="SemiBold"/>
+                        <TextBlock Text="原神 HDR" Foreground="{DynamicResource TextFillBrush}" FontSize="16" FontWeight="SemiBold"/>
                         <TextBlock Text="仅原神支持这些 HDR 亮度参数；修改后建议重启游戏。" Foreground="{StaticResource TextFillTertiaryBrush}" FontSize="11" Margin="0,4,0,12"/>
-                        <CheckBox Content="启用原神 HDR" Style="{StaticResource GraphicsCheckBox}" IsChecked="{Binding EnableHDR, Mode=TwoWay}"
+                        <ui:ToggleSwitch Content="启用原神 HDR" Style="{StaticResource GraphicsCheckBox}" IsChecked="{Binding EnableHDR, Mode=TwoWay}"
                                   IsEnabled="{Binding IsIdle}" Margin="0"/>
                         <Grid Margin="0,14,0,0">
                             <Grid.RowDefinitions>
@@ -175,15 +176,15 @@
 
                 <Border Style="{StaticResource GlassCardBorder}" Margin="0,0,0,14">
                     <StackPanel>
-                        <TextBlock Text="启动选项" Foreground="White" FontSize="16" FontWeight="SemiBold"/>
+                        <TextBlock Text="启动选项" Foreground="{DynamicResource TextFillBrush}" FontSize="16" FontWeight="SemiBold"/>
                         <TextBlock Text="启动参数会附加到官方游戏启动命令之后，并按游戏区服独立保存。"
                                    Foreground="{StaticResource TextFillTertiaryBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,4,0,12"/>
-                        <CheckBox Content="启用 DX12 启动参数" Style="{StaticResource GraphicsCheckBox}"
+                        <ui:ToggleSwitch Content="启用 DX12 启动参数" Style="{StaticResource GraphicsCheckBox}"
                                   IsChecked="{Binding EnableDX12, Mode=TwoWay}" IsEnabled="{Binding DX12Visible}"
                                   AutomationProperties.Name="启用 DX12 启动参数"/>
                         <TextBlock Text="{Binding DX12StatusText}" Foreground="{StaticResource TextFillTertiaryBrush}" FontSize="11"
                                    TextWrapping="Wrap" Margin="0,2,0,8"/>
-                        <CheckBox Content="使用 CMD 启动游戏" Style="{StaticResource GraphicsCheckBox}"
+                        <ui:ToggleSwitch Content="使用 CMD 启动游戏" Style="{StaticResource GraphicsCheckBox}"
                                   IsChecked="{Binding UseCommandShell, Mode=TwoWay}" IsEnabled="{Binding IsIdle}"/>
                         <TextBlock Text="自定义启动参数" Style="{StaticResource EyebrowText}" Margin="0,12,0,6"/>
                         <TextBox Text="{Binding CustomArguments, UpdateSourceTrigger=PropertyChanged}"
@@ -195,11 +196,11 @@
                     </StackPanel>
                 </Border>
 
-                <Border Background="{StaticResource ControlFillBrush}" BorderBrush="#3DFFFFFF" BorderThickness="1" CornerRadius="12"
+                <Border Background="{StaticResource ControlFillBrush}" BorderBrush="{DynamicResource PanelStrokeBrush}" BorderThickness="1" CornerRadius="12"
                         Padding="15,13" Margin="0,0,0,16">
                     <StackPanel>
                         <TextBlock Text="{Binding StatusText}" Foreground="{DynamicResource AccentBrush}" TextWrapping="Wrap"/>
-                        <TextBlock Text="{Binding ErrorText}" Foreground="#FFFF7185" TextWrapping="Wrap" Margin="0,5,0,0"/>
+                        <TextBlock Text="{Binding ErrorText}" Foreground="{DynamicResource SystemFillCriticalBrush}" TextWrapping="Wrap" Margin="0,5,0,0"/>
                     </StackPanel>
                 </Border>
             </StackPanel>
